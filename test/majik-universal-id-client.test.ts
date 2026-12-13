@@ -8,7 +8,11 @@ import type { MajikUser } from "@thezelijah/majik-user";
 // ESM import. Mock the base class because this unit test exercises only the
 // MUID factory/event ordering, not key-client behavior.
 vi.mock("@majikah/majik-key-client", () => ({
+  BASE_CLIENT_STATE_KEYS: {
+    ACCOUNT_ORDER: "user_account_order",
+  },
   MajikKeyClient: class {},
+  MajikKeyClientStateManager: class {},
 }));
 
 import { MajikUniversalIdClient } from "../src/majik-universal-id-client.js";
