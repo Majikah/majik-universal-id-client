@@ -1,8 +1,10 @@
 # Majik Universal ID Client
 
-[![npm version](https://img.shields.io/npm/v/@majikah/majik-universal-id-client)](https://www.npmjs.com/package/@majikah/majik-universal-id-client)
-[![CI](https://github.com/Majikah/majik-universal-id-client/actions/workflows/ci.yml/badge.svg)](https://github.com/Majikah/majik-universal-id-client/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-universal-id-client) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-universal-id-client) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-universal-id-client)](https://badge.socket.dev/npm/package/@majikah/majik-universal-id-client) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+[![IANA MUID](https://img.shields.io/badge/IANA-vnd.majikah.muid-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.muid) [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig)
 
 **Majik Universal ID Client** is the TypeScript client layer for applications built on the Majikah identity ecosystem. It combines local Majik Key account management, contact and group management, Signature V1 content workflows, MUID V2 identity creation, and SLink V2 verification behind one client.
 
@@ -206,4 +208,22 @@ The base client also emits account lifecycle, lock/unlock, active-account, and e
 
 ## License
 
-Apache-2.0. See [LICENSE](./LICENSE).
+[Apache-2.0](LICENSE) — free for personal and commercial use.
+
+---
+
+## Author
+
+Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
+
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-universal-id-client](https://github.com/Majikah/majik-universal-id-client)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
