@@ -1,15 +1,19 @@
 {
   "name": "@majikah/majik-universal-id-client",
   "type": "module",
-  "description": "The core universal identity model for the Majikah ecosystem, featuring hybrid PQC signatures (Ed25519 + ML-DSA), ML-KEM-768 private info encryption, and multi-stage Didit verification graduation.",
-  "version": "0.6.0",
+  "description": "TypeScript client SDK for Majik Universal ID, Majik Key account management, contacts, Signature V1 workflows, and SLink V2 verification.",
+  "version": "1.0.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "MIGRATION.md",
+    "LICENSE"
   ],
   "repository": {
     "type": "git",
@@ -20,19 +24,19 @@
     "url": "https://github.com/sponsors/jedlsf"
   },
   "keywords": [
-    "identity",
-    "did",
-    "sovereign-id",
     "majikah",
-    "ml-kem",
-    "ml-dsa",
+    "majik-universal-id",
+    "identity",
+    "identity-client",
+    "client-sdk",
+    "cryptographic-identity",
     "post-quantum-cryptography",
     "hybrid-signatures",
-    "biometric-verification",
-    "privacy-preserving",
-    "didit",
-    "zero-trust-identity",
-    "pqc"
+    "contacts",
+    "key-management",
+    "signature",
+    "slink",
+    "typescript"
   ],
   "homepage": "https://github.com/Majikah/majik-universal-id-client#readme",
   "bugs": {
@@ -43,9 +47,10 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "package": "npm run build && npm version patch && git push && git push --tags",
+    "package": "npm run build && npm pack --dry-run",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "release:check": "npm run typecheck && npm test && npm run build && npm pack --dry-run"
   },
   "dependencies": {
     "@majikah/majik-contact": "^1.0.0",
@@ -65,5 +70,12 @@
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
   }
 }
