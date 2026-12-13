@@ -119,7 +119,12 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
     const ensureUnlocked = vi.fn().mockResolvedValue(undefined);
     const get = vi.fn().mockReturnValue(key);
     const expectedSignerFromKey = vi
-      .spyOn(MajikSignature, "expectedSignerFromKey")
+      .spyOn(
+        Object.getPrototypeOf(MajikSignature.v2) as {
+          expectedSignerFromKey: typeof MajikSignature.v2.expectedSignerFromKey;
+        },
+        "expectedSignerFromKey",
+      )
       .mockReturnValue(expectedSigner);
 
     const client = Object.create(
