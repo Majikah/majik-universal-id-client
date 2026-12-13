@@ -33,10 +33,8 @@ import { base64ToUint8Array } from "./core/utils/utilities";
 
 import { MAJIK_API_RESPONSE } from "./core/types";
 
-import {
-  CreateUniversalIDOptions,
-  MajikUniversalID,
-} from "@majikah/majik-universal-id";
+import { MajikUniversalID } from "@majikah/majik-universal-id";
+import type { CreateUniversalIDV2Options } from "@majikah/majik-universal-id";
 import { MajikUser } from "@thezelijah/majik-user";
 import { MajikSLink } from "@majikah/majik-slink";
 import { MajikContactDirectoryData } from "./core/contacts/types";
@@ -2038,9 +2036,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   async createUniversalID(
     user: MajikUser,
     key: MajikKey,
-    options: CreateUniversalIDOptions,
+    options: CreateUniversalIDV2Options,
   ): Promise<MajikUniversalID> {
-    const createdID = MajikUniversalID.create(user, key, options);
+    const createdID = await MajikUniversalID.create(user, key, options);
 
     this._emit("create-id", createdID);
     return createdID;
