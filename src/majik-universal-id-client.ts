@@ -13,21 +13,21 @@ import {
   type SerializedMajikContact,
 } from "@majikah/majik-contact";
 
+import { MajikSignature } from "@majikah/majik-signature";
+import type { VerificationResultV2 } from "@majikah/majik-signature";
 import {
   EnvelopeInput,
-  FileLike,
-  MajikSignature,
-  MajikTimestamp,
-} from "@majikah/majik-signature";
-import {
   ExpectedSigner,
+  FileLike,
   MajikSignatureEnvelope,
   MajikSignatureEnvelopeJSON,
   MajikSignatureJSON,
+  MajikSignatureRecordV1,
   MajikSignerPublicKeys,
+  MajikTimestamp,
   SignOptions,
   VerificationResult,
-} from "@majikah/majik-signature";
+} from "@majikah/majik-signature/v1";
 
 import { base64ToUint8Array } from "./core/utils/utilities";
 
@@ -83,7 +83,7 @@ export interface MajikUniversalIdClientConfig extends MajikKeyClientConfig {
 }
 
 export interface SignResult {
-  signature: MajikSignature;
+  signature: MajikSignatureRecordV1;
   signerId: string;
   contentHash: string;
   timestamp: string;
@@ -573,7 +573,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     accountId?: string,
   ): Promise<SignResult> {
     return this._withSigningKey(accountId, "sign", async (key) => {
-      const signature = await MajikSignature.sign(content, key, options);
+      const signature = await MajikSignature.v1.sign(content, key, options);
 
       const result: SignResult = {
         signature,
@@ -633,7 +633,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * No private key is needed. Safe to call on locked accounts.
    *
    * @param content     - The original content that was signed
-   * @param signature   - MajikSignature instance, JSON object, or base64 string
+   * @param signature   - MajikSignatureRecordV1 instance, JSON object, or base64 string
    * @param publicKeys  - Optional. If omitted, public keys are extracted from
    *                        the envelope (self-reported — cross-check signerId
    *                        against a trusted source for full security).
@@ -643,7 +643,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    */
   verify(
     content: Uint8Array | string,
-    signature: MajikSignature | MajikSignatureJSON | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON | string,
     publicKeys?: MajikSignerPublicKeys,
     now?: Date,
   ): VerifyResult {
@@ -651,21 +651,21 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       // Deserialize if base64 string
       const sig =
         typeof signature === "string"
-          ? MajikSignature.deserialize(signature)
-          : signature instanceof MajikSignature
+          ? MajikSignatureRecordV1.deserialize(signature)
+          : signature instanceof MajikSignatureRecordV1
             ? signature
-            : MajikSignature.fromJSON(signature);
+            : MajikSignatureRecordV1.fromJSON(signature);
 
       // Resolve public keys
       const keys: MajikSignerPublicKeys =
         publicKeys ??
-        (sig instanceof MajikSignature
+        (sig instanceof MajikSignatureRecordV1
           ? sig.extractPublicKeys()
-          : MajikSignature.fromJSON(
+          : MajikSignatureRecordV1.fromJSON(
               sig as MajikSignatureJSON,
             ).extractPublicKeys());
 
-      const result = MajikSignature.verify(content, sig, keys, now);
+      const result = MajikSignature.v1.verify(content, sig, keys, now);
 
       const verifyResult: VerifyResult = {
         ...result,
@@ -687,7 +687,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * Automatically extracts public keys from the key client.
    * Works on locked accounts — only public key fields are used.
    * @param content - Content to process, supplied as text or raw bytes.
-   * @param signature - Signature value, supplied as a MajikSignature, JSON representation, or serialized string as supported by the method.
+   * @param signature - Signature value, supplied as a MajikSignatureRecordV1, JSON representation, or serialized string as supported by the method.
    * @param accountId - Account identifier to use. When omitted, the currently active account is used where supported.
    * @param now - Optional point-in-time used when evaluating temporal validity; defaults to the current time when omitted.
    * @returns The result of the verify with account operation (`VerifyResult`).
@@ -695,7 +695,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    */
   verifyWithAccount(
     content: Uint8Array | string,
-    signature: MajikSignature | MajikSignatureJSON | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON | string,
     accountId: string,
     now?: Date,
   ): VerifyResult {
@@ -709,7 +709,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       );
     }
 
-    const publicKeys = MajikSignature.publicKeysFromMajikKey(key);
+    const publicKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
     return this.verify(content, signature, publicKeys, now);
   }
 
@@ -717,7 +717,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * Verify against a contact from the directory by their ID.
    * Useful when you have the signer's contact card stored locally.
    * @param content - Content to process, supplied as text or raw bytes.
-   * @param signature - Signature value, supplied as a MajikSignature, JSON representation, or serialized string as supported by the method.
+   * @param signature - Signature value, supplied as a MajikSignatureRecordV1, JSON representation, or serialized string as supported by the method.
    * @param contactId - Contact identifier used to resolve and trust a signer.
    * @param now - Optional point-in-time used when evaluating temporal validity; defaults to the current time when omitted.
    * @returns The result of the verify with contact operation (`Promise<VerifyResult>`).
@@ -725,7 +725,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    */
   async verifyWithContact(
     content: Uint8Array | string,
-    signature: MajikSignature | MajikSignatureJSON | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON | string,
     contactId: string,
 
     now?: Date,
@@ -735,14 +735,14 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
     const sig =
       typeof signature === "string"
-        ? MajikSignature.deserialize(signature)
-        : signature instanceof MajikSignature
+        ? MajikSignatureRecordV1.deserialize(signature)
+        : signature instanceof MajikSignatureRecordV1
           ? signature
-          : MajikSignature.fromJSON(signature as MajikSignatureJSON);
+          : MajikSignatureRecordV1.fromJSON(signature as MajikSignatureJSON);
 
     // Cross-check: the envelope's signerId must match the contact's fingerprint
     const envelopeSignerId =
-      sig instanceof MajikSignature
+      sig instanceof MajikSignatureRecordV1
         ? sig.signerId
         : (sig as MajikSignatureJSON).signerId;
 
@@ -751,11 +751,11 @@ export class MajikUniversalIdClient extends MajikKeyClient<
         valid: false,
         signerId: envelopeSignerId,
         contentHash:
-          sig instanceof MajikSignature
+          sig instanceof MajikSignatureRecordV1
             ? sig.contentHash
             : (sig as MajikSignatureJSON).contentHash,
         timestamp:
-          sig instanceof MajikSignature
+          sig instanceof MajikSignatureRecordV1
             ? sig.timestamp
             : (sig as MajikSignatureJSON).timestamp,
         signerLabel: this.resolveSignerLabel(envelopeSignerId),
@@ -788,7 +788,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    */
   verifyBatch(
     content: Uint8Array | string,
-    signatures: Array<MajikSignature | MajikSignatureJSON | string>,
+    signatures: Array<MajikSignatureRecordV1 | MajikSignatureJSON | string>,
     publicKeys?: MajikSignerPublicKeys,
     now?: Date,
   ): VerifyResult[] {
@@ -826,14 +826,14 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       timestamp?: string;
       accountId?: string;
     },
-  ): Promise<MajikSignature> {
+  ): Promise<MajikSignatureRecordV1> {
     if (!text?.trim())
       throw new Error("signText: text must be a non-empty string");
     return this.signContent(text, options);
   }
 
   /**
-   * Sign content and return both the MajikSignature instance and a portable
+   * Sign content and return both the MajikSignatureRecordV1 instance and a portable
    * base64-serialized string in one call.
    *
    * The serialized string is safe to store in a database column, embed in a
@@ -858,7 +858,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       timestamp?: string;
       accountId?: string;
     },
-  ): Promise<{ signature: MajikSignature; serialized: string }> {
+  ): Promise<{ signature: MajikSignatureRecordV1; serialized: string }> {
     const signature = await this.signContent(content, options);
     return { signature, serialized: signature.serialize() };
   }
@@ -866,9 +866,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   // ── Text / Detached Verification ──────────────────────────────────────────────
 
   /**
-   * Verify a plain string against a MajikSignature.
+   * Verify a plain string against a MajikSignatureRecordV1.
    *
-   * Accepts the signature as a MajikSignature instance, a MajikSignatureJSON
+   * Accepts the signature as a MajikSignatureRecordV1 instance, a MajikSignatureJSON
    * object, or a base64-serialized string — whichever form is easiest at the
    * call-site.
    *
@@ -885,7 +885,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    */
   async verifyText(
     text: string,
-    signature: MajikSignature | MajikSignatureJSON | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON | string,
     options?: {
       contactId?: string;
       publicKeyBase64?: string;
@@ -898,7 +898,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
     const sig =
       typeof signature === "string"
-        ? MajikSignature.deserialize(signature)
+        ? MajikSignatureRecordV1.deserialize(signature)
         : signature;
 
     return this.verifyContent(text, sig, options);
@@ -935,13 +935,13 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       );
     }
 
-    let sig: MajikSignature;
+    let sig: MajikSignatureRecordV1;
     try {
-      sig = MajikSignature.deserialize(serializedSignature);
+      sig = MajikSignatureRecordV1.deserialize(serializedSignature);
     } catch {
       // Fallback: maybe caller passed raw JSON rather than base64
       try {
-        sig = MajikSignature.fromJSON(serializedSignature);
+        sig = MajikSignatureRecordV1.fromJSON(serializedSignature);
       } catch {
         throw new Error(
           "verifyDetached: could not parse signature — expected a base64 " +
@@ -958,9 +958,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   // ── Signature Serialization Helpers ──────────────────────────────────────────
 
   /**
-   * Deserialize a base64 signature string into a MajikSignature client.
+   * Deserialize a base64 signature string into a MajikSignatureRecordV1 client.
    *
-   * Round-trip partner for MajikSignature.serialize() / sig.toString().
+   * Round-trip partner for MajikSignatureRecordV1.serialize() / sig.toString().
    * Use when you have a stored base64 string and need to inspect or pass
    * the instance to another method.
    *
@@ -970,11 +970,11 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    *   const sig = majik.deserializeSignature(storedBase64);
    *   console.log(sig.signerId, sig.timestamp);
    */
-  deserializeSignature(serialized: string): MajikSignature {
+  deserializeSignature(serialized: string): MajikSignatureRecordV1 {
     if (!serialized?.trim()) {
       throw new Error("deserializeSignature: input must be a non-empty string");
     }
-    return MajikSignature.deserialize(serialized);
+    return MajikSignatureRecordV1.deserialize(serialized);
   }
 
   /**
@@ -984,7 +984,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * Useful for displaying "Signed by X at Y" in a UI before the user
    * explicitly triggers a verification step.
    *
-   * Returns null if the string cannot be parsed as a MajikSignature.
+   * Returns null if the string cannot be parsed as a MajikSignatureRecordV1.
    *
    * @example
    *   const meta = majik.getSignatureMetadata(storedSig);
@@ -1003,11 +1003,11 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     if (!serialized?.trim()) return null;
 
     try {
-      let sig: MajikSignature;
+      let sig: MajikSignatureRecordV1;
       try {
-        sig = MajikSignature.deserialize(serialized);
+        sig = MajikSignatureRecordV1.deserialize(serialized);
       } catch {
-        sig = MajikSignature.fromJSON(serialized);
+        sig = MajikSignatureRecordV1.fromJSON(serialized);
       }
 
       return {
@@ -1058,7 +1058,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    *     const b64 = sig.serialize(); // store alongside the document
    * @param content - Content to process, supplied as text or raw bytes.
    * @param options - Optional operation-specific settings.
-   * @returns The result of the sign content operation (`Promise<MajikSignature>`).
+   * @returns The result of the sign content operation (`Promise<MajikSignatureRecordV1>`).
    */
   async signContent(
     content: Uint8Array | string,
@@ -1068,7 +1068,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       accountId?: string;
       validUntil?: string;
     },
-  ): Promise<MajikSignature> {
+  ): Promise<MajikSignatureRecordV1> {
     const { signature } = await this.sign(
       content,
       {
@@ -1091,7 +1091,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    *     const { blob } = await majik.signFile(wavBlob, { accountId: "acc_xyz" });
    * @param file - Input file or Blob-like value to sign, verify, inspect, or transform.
    * @param options - Optional operation-specific settings.
-   * @returns The result of the sign file operation (`Promise<Awaited<ReturnType<typeof MajikSignature.signFile>>>`).
+   * @returns The result of the sign file operation (`Promise<Awaited<ReturnType<typeof MajikSignature.v1.signFile>>>`).
    */
 
   async signFile(
@@ -1110,9 +1110,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       /** Optional note attached to this specific revision. */
       message?: string;
     },
-  ): Promise<Awaited<ReturnType<typeof MajikSignature.signFile>>> {
+  ): Promise<Awaited<ReturnType<typeof MajikSignature.v1.signFile>>> {
     return this._withSigningKey(options?.accountId, "signFile", async (key) => {
-      const signedResponse = await MajikSignature.signFile(file, key, {
+      const signedResponse = await MajikSignature.v1.signFile(file, key, {
         contentType: options?.contentType,
         timestamp: options?.timestamp,
         mimeType: options?.mimeType,
@@ -1140,7 +1140,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    *     const { blob } = await majik.signFileDetached(wavBlob, { accountId: "acc_xyz" });
    * @param file - Input file or Blob-like value to sign, verify, inspect, or transform.
    * @param options - Optional operation-specific settings.
-   * @returns The result of the sign file detached operation (`Promise<Awaited<ReturnType<typeof MajikSignature.signFileDetached>>>`).
+   * @returns The result of the sign file detached operation (`Promise<Awaited<ReturnType<typeof MajikSignature.v1.signFileDetached>>>`).
    */
 
   async signFileDetached(
@@ -1155,12 +1155,12 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       existingEnvelope?: EnvelopeInput;
       tsa?: MajikTimestamp;
     },
-  ): Promise<Awaited<ReturnType<typeof MajikSignature.signFileDetached>>> {
+  ): Promise<Awaited<ReturnType<typeof MajikSignature.v1.signFileDetached>>> {
     return this._withSigningKey(
       options?.accountId,
       "signFileDetached",
       async (key) => {
-        const signedResponse = await MajikSignature.signFileDetached(
+        const signedResponse = await MajikSignature.v1.signFileDetached(
           file,
           key,
           {
@@ -1187,7 +1187,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * (no account, no signing keys) still throw, as before.
    * @param files - Collection of files to process as a batch.
    * @param options - Optional operation-specific settings.
-   * @returns The result of the batch sign files operation (`Promise< Array<{ blob: Blob | null; signature: MajikSignature | null; serialized: string | null; handler: string | null; mimeType: string | null; error: Error | null; }> >`).
+   * @returns The result of the batch sign files operation (`Promise< Array<{ blob: Blob | null; signature: MajikSignatureRecordV1 | null; serialized: string | null; handler: string | null; mimeType: string | null; error: Error | null; }> >`).
    */
   async batchSignFiles(
     files: Array<{
@@ -1201,7 +1201,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   ): Promise<
     Array<{
       blob: Blob | null;
-      signature: MajikSignature | null;
+      signature: MajikSignatureRecordV1 | null;
       serialized: string | null;
       handler: string | null;
       mimeType: string | null;
@@ -1213,7 +1213,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
         files.map(
           async ({ file, contentType, timestamp, mimeType, validUntil }) => {
             try {
-              const result = await MajikSignature.signFile(file, key, {
+              const result = await MajikSignature.v1.signFile(file, key, {
                 contentType,
                 timestamp,
                 mimeType,
@@ -1248,7 +1248,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   // ── Verification ──────────────────────────────────────────────────────────
 
   /**
-   * Verify raw bytes or a string against a MajikSignature.
+   * Verify raw bytes or a string against a MajikSignatureRecordV1.
    *
    * > ⚠️ When no signer is provided, the extracted public keys are self-reported
    * > by whoever created the signature. Always cross-check `result.signerId`
@@ -1258,14 +1258,14 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    *     const result = await majik.verifyContent(docBytes, sig, { contactId: "contact_abc" });
    *     if (result.valid) console.log("Authentic, signed by:", result.signerId);
    * @param content - Content to process, supplied as text or raw bytes.
-   * @param signature - Signature value, supplied as a MajikSignature, JSON representation, or serialized string as supported by the method.
+   * @param signature - Signature value, supplied as a MajikSignatureRecordV1, JSON representation, or serialized string as supported by the method.
    * @param options - Optional operation-specific settings.
    * @returns The result of the verify content operation (`Promise<VerificationResult>`).
    * @throws {Error} When validation fails, required local data is unavailable, or the underlying operation cannot be completed.
    */
   async verifyContent(
     content: Uint8Array | string,
-    signature: MajikSignature | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     options?: {
       contactId?: string;
       publicKeyBase64?: string;
@@ -1316,14 +1316,14 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       let result: VerificationResult & { handler?: string; reason?: string };
 
       if (publicKeys) {
-        const results = await MajikSignature.verifyFile(file, publicKeys, {
+        const results = await MajikSignature.v1.verifyFile(file, publicKeys, {
           expectedSignerId: options?.expectedSignerId,
           mimeType: options?.mimeType,
           now: options?.now,
         });
         result = results[0];
       } else {
-        const extracted = await MajikSignature.extractFrom(file, {
+        const extracted = await MajikSignatureRecordV1.extractFrom(file, {
           mimeType: options?.mimeType,
         });
         if (!extracted.length) {
@@ -1344,7 +1344,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
               extracted[0])
             : extracted[0];
 
-          const results = await MajikSignature.verifyFile(
+          const results = await MajikSignature.v1.verifyFile(
             file,
             targetSig.extractPublicKeys(),
             {
@@ -1394,7 +1394,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       let result: VerificationResult & { handler?: string; reason?: string };
 
       if (publicKeys) {
-        const results = await MajikSignature.verifyFileDetached(
+        const results = await MajikSignature.v1.verifyFileDetached(
           file,
           envelope,
           publicKeys,
@@ -1423,9 +1423,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
               ) ?? resolvedEnvelope.signatures[0])
             : resolvedEnvelope.signatures[0];
 
-          const parsedTargetSig = MajikSignature.fromJSON(targetSig);
+          const parsedTargetSig = MajikSignatureRecordV1.fromJSON(targetSig);
 
-          const results = await MajikSignature.verifyFileDetached(
+          const results = await MajikSignature.v1.verifyFileDetached(
             file,
             resolvedEnvelope,
             parsedTargetSig.extractPublicKeys(),
@@ -1480,7 +1480,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
       return signatures.map((sig) => {
         try {
-          const result = MajikSignature.verify(
+          const result = MajikSignature.v1.verify(
             contentBytes,
             sig,
             sig.extractPublicKeys(),
@@ -1556,8 +1556,8 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
       return signatures.map((sigJson) => {
         try {
-          const sig = MajikSignature.fromJSON(sigJson);
-          const result = MajikSignature.verify(
+          const sig = MajikSignatureRecordV1.fromJSON(sigJson);
+          const result = MajikSignature.v1.verify(
             contentBytes,
             sig,
             sig.extractPublicKeys(),
@@ -1639,13 +1639,13 @@ export class MajikUniversalIdClient extends MajikKeyClient<
           let result: VerificationResult;
 
           if (publicKeys) {
-            const results = await MajikSignature.verifyFile(file, publicKeys, {
+            const results = await MajikSignature.v1.verifyFile(file, publicKeys, {
               mimeType,
               expectedSignerId,
             });
             result = results[0];
           } else {
-            const extracted = await MajikSignature.extractFrom(file, {
+            const extracted = await MajikSignatureRecordV1.extractFrom(file, {
               mimeType,
             });
             if (!extracted.length) {
@@ -1662,7 +1662,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
             }
 
             const firstSig = extracted[0];
-            const results = await MajikSignature.verifyFile(
+            const results = await MajikSignature.v1.verifyFile(
               file,
               firstSig.extractPublicKeys(),
               { mimeType, expectedSignerId: firstSig.signerId },
@@ -1690,15 +1690,15 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   // ── Signature Utilities ───────────────────────────────────────────────────
 
   /**
-   * Extract the embedded MajikSignature from a file.
+   * Extract the embedded MajikSignatureRecordV1 from a file.
    * Does not verify — use verifyFile() to verify.
    */
   async extractSignature(
     file: Blob,
     options?: { mimeType?: string },
-  ): Promise<MajikSignature[]> {
+  ): Promise<MajikSignatureRecordV1[]> {
     try {
-      return MajikSignature.extractFrom(file, options);
+      return MajikSignatureRecordV1.extractFrom(file, options);
     } catch (err) {
       this._emit("error", err, { context: "extractSignature" });
       throw err;
@@ -1718,7 +1718,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     options?: { mimeType?: string },
   ): Promise<Blob> {
     try {
-      return MajikSignature.stripFrom(file, options);
+      return MajikSignatureRecordV1.stripFrom(file, options);
     } catch (err) {
       this._emit("error", err, { context: "stripSignature" });
       throw err;
@@ -1726,7 +1726,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   }
 
   /**
-   * Check whether a file contains an embedded MajikSignature.
+   * Check whether a file contains an embedded MajikSignatureRecordV1.
    * Does not verify — purely a structural presence check.
    *
    * @example
@@ -1739,7 +1739,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     options?: { mimeType?: string },
   ): Promise<boolean> {
     try {
-      return MajikSignature.isSigned(file, options);
+      return MajikSignatureRecordV1.isSigned(file, options);
     } catch (err) {
       this._emit("error", err, { context: "isFileSigned" });
       throw err;
@@ -1748,7 +1748,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
   /**
    * Get the public keys for the active account, ready for use with
-   * MajikSignature.verify() or for sharing with another party.
+   * MajikSignature.v1.verify() or for sharing with another party.
    *
    * Works on locked keys — only reads public fields.
    *
@@ -1772,7 +1772,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       );
     }
 
-    return MajikSignature.publicKeysFromMajikKey(key);
+    return MajikSignature.v1.publicKeysFromMajikKey(key);
   }
 
   /**
@@ -1799,7 +1799,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     },
   ): Promise<{
     blob: Blob;
-    signature: MajikSignature;
+    signature: MajikSignatureRecordV1;
     handler: string;
     mimeType: string;
   }> {
@@ -1829,9 +1829,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   async getFileSignatureInfo(
     file: Blob,
     options?: { mimeType?: string },
-  ): Promise<MajikSignature[] | null> {
+  ): Promise<MajikSignatureRecordV1[] | null> {
     try {
-      return MajikSignature.extractFrom(file, options);
+      return MajikSignatureRecordV1.extractFrom(file, options);
     } catch (err) {
       this._emit("error", err, { context: "getFileSignatureInfo" });
       throw err;
@@ -1863,9 +1863,17 @@ export class MajikUniversalIdClient extends MajikKeyClient<
         );
       }
 
-      return await MajikSLink.create(url, key, this.user.id, muid, {
-        status: verified ? "verified" : undefined,
+      const slink = await MajikSLink.create(url, key, this.user.id, muid, {
+        status: verified ? "pending" : "unverified",
       });
+
+      if (!verified) return slink;
+
+      // The caller's flag represents completion of the host application's
+      // external claim challenge. markVerified() independently checks the
+      // signature and canonical URL before recording that workflow status.
+      const expectedSigner = MajikSignature.expectedSignerFromKey(key);
+      return await slink.markVerified(expectedSigner);
     } catch (err) {
       this._emit("error", err, { context: "signURL" });
       throw err;
@@ -1874,7 +1882,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
   async verifySLink(
     slink: MajikSLink,
-  ): Promise<VerificationResult & { handler?: string; reason?: string }> {
+  ): Promise<VerificationResultV2> {
     try {
       const id = this.getActiveAccount()?.id;
       if (!id)
@@ -1884,16 +1892,13 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       const key = this._keys.get(id);
       if (!key) throw new Error(`Account not found in keystore: "${id}"`);
 
-      const publicKeys = await this._resolveSignerPublicKeys({
-        key: key,
-      });
-
-      if (!publicKeys) {
-        throw new Error("No public keys available for verification.");
+      if (!key.hasSigningKeys) {
+        throw new Error(`Account "${id}" has no signing keys.`);
       }
 
-      const results = slink.verify(publicKeys);
-      return results;
+      // SLink 2 verifies its algorithm-indexed Signature V2 key set.
+      const expectedSigner = MajikSignature.expectedSignerFromKey(key);
+      return await slink.verify(expectedSigner);
     } catch (err) {
       this._emit("error", err, { context: "verifySLink" });
       throw err;
@@ -1945,7 +1950,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   }): Promise<MajikSignerPublicKeys | null> {
     if (!options) return null;
 
-    if (options.key) return MajikSignature.publicKeysFromMajikKey(options.key);
+    if (options.key) return MajikSignature.v1.publicKeysFromMajikKey(options.key);
     const contactId = options.contactId;
     const address = options.address ?? options.publicKeyBase64;
     let contact: MajikContact | undefined | null;
@@ -1956,7 +1961,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
       const own = this._keys.get(contactId);
       if (own?.hasSigningKeys)
-        return MajikSignature.publicKeysFromMajikKey(own);
+        return MajikSignature.v1.publicKeysFromMajikKey(own);
     } else if (address) {
       contact = await this._contacts.getContactByAddress(address);
       if (!contact)
