@@ -4,6 +4,13 @@ import type { CreateUniversalIDV2Options } from "@majikah/majik-universal-id";
 import type { MajikKey } from "@majikah/majik-key";
 import type { MajikUser } from "@thezelijah/majik-user";
 
+// The published Majik Key Client entrypoint uses an extensionless internal
+// ESM import. Mock the base class because this unit test exercises only the
+// MUID factory/event ordering, not key-client behavior.
+vi.mock("@majikah/majik-key-client", () => ({
+  MajikKeyClient: class {},
+}));
+
 import { MajikUniversalIdClient } from "../src/majik-universal-id-client.js";
 
 describe("MajikUniversalIdClient.createUniversalID", () => {
@@ -30,8 +37,6 @@ describe("MajikUniversalIdClient.createUniversalID", () => {
     const key = {} as MajikKey;
     const options = {
       account_id: "test-account",
-      signatureAlgorithms: undefined,
-      hashAlgorithm: undefined,
     } satisfies CreateUniversalIDV2Options;
     const identity = {} as MajikUniversalID;
 
