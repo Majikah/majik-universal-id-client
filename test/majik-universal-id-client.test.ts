@@ -141,7 +141,7 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
 
     expect(ensureUnlocked).toHaveBeenCalledWith("account-1");
     expect(get).toHaveBeenCalledWith("account-1");
-    expect(expectedSignerFromKey).toHaveBeenCalledWith(key);
+    expect(expectedSignerFromKey).toHaveBeenCalledWith(key, undefined);
     expect(verify).toHaveBeenCalledWith(expectedSigner);
   });
 });
