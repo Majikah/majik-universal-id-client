@@ -17,7 +17,6 @@ All notable changes to this project are documented here.
 - Await MUID V2 identity creation before emitting the `create-id` event.
 - Use the SLink 2.x pending/unverified status lifecycle and V2 expected-signer verification.
 - Replace the automatic version-and-push `package` script with a local build-and-pack dry run.
-- Add explicit package exports for the root entry point.
 
 ### Documentation
 - Document persistent storage adapter configuration and the in-memory default.
