@@ -77,7 +77,12 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
     } as MajikSignatureRecordV1;
 
     const signV1 = vi
-      .spyOn(MajikSignature.v1, "sign")
+      .spyOn(
+        Object.getPrototypeOf(MajikSignature.v1) as {
+          sign: typeof MajikSignature.v1.sign;
+        },
+        "sign",
+      )
       .mockResolvedValue(signature);
     const emit = vi.fn();
     const client = Object.create(
@@ -105,7 +110,10 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
     const expectedSigner = {} as ReturnType<
       typeof MajikSignature.expectedSignerFromKey
     >;
-    const verification = { valid: true } as VerificationResultV2;
+    const verification = {
+      valid: true,
+      timestamp: "2026-12-13T00:00:00.000Z",
+    } as VerificationResultV2;
     const verify = vi.fn().mockResolvedValue(verification);
     const slink = { verify } as unknown as MajikSLink;
     const ensureUnlocked = vi.fn().mockResolvedValue(undefined);
