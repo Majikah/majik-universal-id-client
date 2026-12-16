@@ -2407,18 +2407,18 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     options?: VerifyOptionsV2,
   ): Promise<VerificationResultV2> {
     const expectedSigner = this.getExpectedSignerV2ForContact(contactId);
-    const parsed = typeof signature === "string"
+    const parsedInput = typeof signature === "string"
       ? MajikSignature.deserialize(signature)
       : signature;
-    if (MajikSignature.getProtocolVersion(parsed) !== 2) {
+    if (MajikSignature.getProtocolVersion(parsedInput) !== 2) {
       throw new TypeError("verifyWithContactV2 requires a Signature V2 record");
     }
+    const parsed = parsedInput as MajikSignatureRecordV2 | MajikSignatureV2JSON;
     if (parsed.signerId !== expectedSigner.signerId) {
       const result: VerificationResultV2 = {
         valid: false,
         signerId: parsed.signerId,
         timestamp: parsed.timestamp,
-        contentHash: parsed.contentHash,
         reason: "Signature signer does not match the selected contact",
       };
       this._emit("verify", result);
