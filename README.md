@@ -176,6 +176,25 @@ const base64 = client.exportUniversalIDAsBase64(restored.id);
 
 Use `importUniversalID()` for full JSON and `importUniversalIDFromBase64()` for Base64 full JSON. Use `importUniversalIDBundle()` for split persistence. Compact JSON alone is not a complete identity and must not be passed to the full-JSON importer.
 
+### Update and rotate identities
+
+V2 identity mutations are re-attested by MUID and persisted by the client after success:
+
+```ts
+await client.updateUniversalIDUsername(identity.id, "new-handle", account.id);
+await client.addUniversalIDPublicKey(identity.id, KeyId.SLH_DSA_SHA2_128S, account.id);
+
+// Rotate to an existing, unlocked account key.
+await client.rotateUniversalIDKey(
+  identity.id,
+  user,
+  replacementAccount.id,
+  "scheduled",
+);
+```
+
+Key-registry mutations and rotation require MUID V2. Historical V1 identities must first be explicitly migrated. The client does not automatically choose a new signature profile during rotation; MUID preserves its active Signature V2 algorithm profile and checks the replacement key has those algorithms.
+
 ### Explicit V1-to-V2 migration
 
 Loading a V1 identity never silently changes its protocol. Migration is explicit and requires the matching unlocked MajikKey:
