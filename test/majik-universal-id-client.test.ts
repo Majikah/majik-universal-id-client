@@ -3,6 +3,7 @@ import { MajikUniversalID } from "@majikah/majik-universal-id";
 import { MajikSignature } from "@majikah/majik-signature";
 import type { CreateUniversalIDV2Options } from "@majikah/majik-universal-id";
 import type { MajikSignatureRecordV1 } from "@majikah/majik-signature/v1";
+import { KeyId } from "@majikah/majik-key";
 import type { MajikKey } from "@majikah/majik-key";
 import type { MajikSLink } from "@majikah/majik-slink";
 import type { VerificationResultV2 } from "@majikah/majik-signature";
@@ -66,6 +67,48 @@ describe("MajikUniversalIdClient.createUniversalID", () => {
   });
 });
 
+
+describe("MajikUniversalIdClient V2 contact trust resolution", () => {
+  it("builds a trusted hybrid signer descriptor from a stored contact card", () => {
+    const contact = {
+      fingerprint: "contact-fingerprint",
+      edPublicKeyBase64: "ed25519-public-key",
+      mlDsaPublicKeyBase64: "ml-dsa-87-public-key",
+    };
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+    Object.defineProperty(client, "_contacts", {
+      value: { getContact: vi.fn().mockReturnValue(contact) },
+    });
+
+    expect(client.getExpectedSignerV2ForContact("contact-1")).toEqual({
+      signerId: "contact-fingerprint",
+      keys: [
+        { id: KeyId.ED25519, publicKey: "ed25519-public-key" },
+        { id: KeyId.ML_DSA_87, publicKey: "ml-dsa-87-public-key" },
+      ],
+    });
+  });
+
+  it("rejects contacts without the complete supported hybrid signer key pair", () => {
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+    Object.defineProperty(client, "_contacts", {
+      value: {
+        getContact: vi.fn().mockReturnValue({
+          fingerprint: "contact-fingerprint",
+          edPublicKeyBase64: "ed25519-public-key",
+        }),
+      },
+    });
+
+    expect(() => client.getExpectedSignerV2ForContact("contact-1")).toThrow(
+      "does not contain both Ed25519 and ML-DSA-87 public keys",
+    );
+  });
+});
 
 describe("MajikUniversalIdClient crypto API version boundaries", () => {
   afterEach(() => {
