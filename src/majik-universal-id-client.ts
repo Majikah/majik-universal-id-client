@@ -14,7 +14,36 @@ import {
 } from "@majikah/majik-contact";
 
 import { MajikSignature } from "@majikah/majik-signature";
-import type { VerificationResultV2 } from "@majikah/majik-signature";
+import type {
+  BatchFileInputV2,
+  BatchSignOptionsV2,
+  BatchSignResultV2,
+  BatchStreamingOptionsV2,
+  BatchVerifyInputV2,
+  BatchVerifyOptionsV2,
+  ChainAnchorV2,
+  ExpectedSignerV2,
+  FileChainVerificationV2,
+  FileVerificationV2,
+  FileVerifyResultV2,
+  MajikSignatureRecordV2,
+  MajikSignatureV2JSON,
+  MajikSignatureMapV2,
+  RevisionSetVerificationV2,
+  SignatureInput,
+  SignatureOrderResultV2,
+  SignFileDetachedV2Result,
+  SignFileV2Options,
+  SignFileV2Result,
+  SignOptionsV2,
+  StreamingBatchFileInputV2,
+  VerifyFileOrderV2Options,
+  VerifyFileRevisionsV2Options,
+  VerifyFileV2Options,
+  VerifyOptionsV2,
+  VerificationResultV2,
+  EnvelopeInputV2,
+} from "@majikah/majik-signature";
 import {
   EnvelopeInput,
   ExpectedSigner,
@@ -34,7 +63,14 @@ import { base64ToUint8Array } from "./core/utils/utilities";
 import { MAJIK_API_RESPONSE } from "./core/types";
 
 import { MajikUniversalID } from "@majikah/majik-universal-id";
-import type { CreateUniversalIDV2Options } from "@majikah/majik-universal-id";
+import type {
+  CreateUniversalIDV2Options,
+  FromJSONOptions,
+  MajikUniversalIDBundle,
+  MajikUniversalIDV2Bundle,
+} from "@majikah/majik-universal-id";
+import { MajikUniversalIDManager } from "./core/identity-manager";
+import type { MajikUniversalIDStorageAdapter } from "./core/storage";
 import { MajikUser } from "@thezelijah/majik-user";
 import { MajikSLink } from "@majikah/majik-slink";
 import { MajikContactDirectoryData } from "./core/contacts/types";
@@ -71,14 +107,20 @@ type MajikUniversalIdClientEvents =
   | "removed-contact-group"
   | "contact-group-change"
   | "history-log"
-  | "activity-log";
+  | "activity-log"
+  | "identity-restored"
+  | "identity-imported"
+  | "identity-updated"
+  | "identity-removed";
 
 export interface MajikUniversalIdClientConfig extends MajikKeyClientConfig {
   clientStateManager?: ClientStateManager;
   contactManager?: MajikContactManager;
+  identityManager?: MajikUniversalIDManager;
 
   adapters?: MajikKeyClientConfig["adapters"] & {
     contacts?: MajikContactManagerAdapters;
+    identities?: MajikUniversalIDStorageAdapter;
   };
 }
 
@@ -112,15 +154,19 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   ClientStateManager
 > {
   private _contacts: MajikContactManager;
+  private _identityManager: MajikUniversalIDManager;
 
   private user_data: MajikUser | null = null;
 
-  constructor(config: MajikUniversalIdClientConfig) {
+  constructor(config: MajikUniversalIdClientConfig = {}) {
     super(config);
 
     this._contacts =
       config.contactManager ??
       new MajikContactManager(undefined, undefined, config.adapters?.contacts);
+    this._identityManager =
+      config.identityManager ??
+      new MajikUniversalIDManager(config.adapters?.identities);
 
     this._registerEventNames([
       "create-id",
@@ -135,6 +181,10 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       "contact-group-change",
       "history-log",
       "activity-log",
+      "identity-restored",
+      "identity-imported",
+      "identity-updated",
+      "identity-removed",
     ]);
   }
 
@@ -221,6 +271,13 @@ export class MajikUniversalIdClient extends MajikKeyClient<
 
     // 6. Account order — restore from state manager, prune stale IDs
     await this._restoreAccountOrder();
+
+    // 7. MUID identities — reconstruct each compact projection with its
+    // authoritative binary artifact. No decrypted private data is persisted.
+    const restoredIdentities = await this._identityManager.hydrate();
+    for (const identity of restoredIdentities) {
+      this._emit("identity-restored", identity);
+    }
   }
 
   /**
@@ -2025,8 +2082,484 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   ): Promise<MajikUniversalID> {
     const createdID = await MajikUniversalID.create(user, key, options);
 
+    await this._identityManager.save(createdID);
     this._emit("create-id", createdID);
     return createdID;
+  }
+
+
+
+  // ==========================================================================
+  // ── MUID IDENTITY LIFECYCLE ────────────────────────────────────────────────
+  // ==========================================================================
+
+  /** The identity cache and configured split-persistence adapter. */
+  get identityManager(): MajikUniversalIDManager {
+    return this._identityManager;
+  }
+
+  /** Resolve a restored or newly-created identity from the local identity cache. */
+  getUniversalID(id: string): MajikUniversalID | null {
+    return this._identityManager.get(id);
+  }
+
+  /** List identities currently hydrated into this client. */
+  listUniversalIDs(): MajikUniversalID[] {
+    return this._identityManager.list();
+  }
+
+  /**
+   * Import a V1 or V2 full-JSON identity. V1 remains V1 unless the caller
+   * explicitly requests migration with the matching unlocked MajikKey.
+   */
+  async importUniversalID(
+    input: string | Record<string, unknown>,
+    options?: FromJSONOptions,
+  ): Promise<MajikUniversalID> {
+    const identity = await MajikUniversalID.fromJSON(input, options);
+    await this._identityManager.save(identity);
+    this._emit("identity-imported", identity);
+    return identity;
+  }
+
+  /** Import a canonical Base64 full-JSON identity. */
+  async importUniversalIDFromBase64(
+    input: string,
+    options?: FromJSONOptions,
+  ): Promise<MajikUniversalID> {
+    const identity = await MajikUniversalID.fromBase64(input, options);
+    await this._identityManager.save(identity);
+    this._emit("identity-imported", identity);
+    return identity;
+  }
+
+  /** Restore an identity from its compact projection and authoritative artifact. */
+  async importUniversalIDBundle(
+    bundle: MajikUniversalIDBundle | MajikUniversalIDV2Bundle,
+    options?: FromJSONOptions,
+  ): Promise<MajikUniversalID> {
+    const identity = await MajikUniversalID.fromBundle(bundle, options);
+    await this._identityManager.save(identity);
+    this._emit("identity-imported", identity);
+    return identity;
+  }
+
+  /** Export the complete version-appropriate split-persistence bundle. */
+  async exportUniversalIDBundle(
+    id: string,
+  ): Promise<MajikUniversalIDBundle | MajikUniversalIDV2Bundle> {
+    return this._identityManager.exportBundle(id);
+  }
+
+  /** Export the full compatibility JSON representation. */
+  exportUniversalIDAsJSON(id: string): ReturnType<MajikUniversalID["toJSON"]> {
+    const identity = this._identityManager.get(id);
+    if (!identity) throw new Error(`MUID identity not found: "${id}"`);
+    return identity.toJSON();
+  }
+
+  /** Export the full-JSON representation as canonical Base64. */
+  exportUniversalIDAsBase64(id: string): string {
+    const identity = this._identityManager.get(id);
+    if (!identity) throw new Error(`MUID identity not found: "${id}"`);
+    return identity.toBase64();
+  }
+
+  /** Export the versioned MUID binary artifact bytes. */
+  exportUniversalIDArtifact(id: string): Uint8Array {
+    const identity = this._identityManager.get(id);
+    if (!identity) throw new Error(`MUID identity not found: "${id}"`);
+    return identity.toMUIDBytes();
+  }
+
+  /** Remove an identity from the configured identity store and in-memory cache. */
+  async removeUniversalID(id: string): Promise<boolean> {
+    const removed = await this._identityManager.remove(id);
+    if (removed) this._emit("identity-removed", id);
+    return removed;
+  }
+
+  /**
+   * Explicitly migrate a loaded V1 identity to V2. The selected account key
+   * must be the matching unlocked key; MUID performs the final fingerprint
+   * and attestation checks before replacing the identity state.
+   */
+  async migrateUniversalIDToV2(
+    identityId: string,
+    accountId?: string,
+  ): Promise<MajikUniversalID> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion === 2) return identity;
+
+    await this._withSigningKey(
+      accountId,
+      "migrateUniversalIDToV2",
+      async (key) => {
+        await identity.migrateToV2(key);
+        await this._identityManager.save(identity);
+      },
+    );
+    this._emit("identity-updated", identity);
+    return identity;
+  }
+
+  /**
+   * Sign content using the identity's own registered signer profile. The
+   * identity must be loaded and its bound account key must be unlocked.
+   * Historical V1 identities retain their V1 protocol behavior.
+   */
+  async signUniversalIDContent(
+    identityId: string,
+    content: Uint8Array | string,
+    options?: SignOptionsV2,
+    accountId?: string,
+  ): Promise<unknown> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    return this._withSigningKey(
+      accountId,
+      "signUniversalIDContent",
+      async (key) => {
+        const signature = await identity.signContent(content, key, options);
+        this._emit("sign", signature);
+        return signature;
+      },
+    );
+  }
+
+  /** Verify content against the loaded identity's versioned trusted key registry. */
+  async verifyUniversalIDContent(
+    identityId: string,
+    content: Uint8Array | string,
+    signature: SignatureInput | string,
+    options?: VerifyOptionsV2,
+  ): Promise<unknown> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    const result = await identity.verifyContent(content, signature, options);
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Sign a file using the loaded identity and its registered signing profile. */
+  async signUniversalIDFile(
+    identityId: string,
+    file: FileLike,
+    options?: SignFileV2Options,
+    accountId?: string,
+  ): Promise<unknown> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    return this._withSigningKey(
+      accountId,
+      "signUniversalIDFile",
+      async (key) => {
+        const result = await identity.signFile(file, key, options);
+        this._emit("sign", result);
+        return result;
+      },
+    );
+  }
+
+  /** Verify an embedded file signature against the loaded identity. */
+  async verifyUniversalIDFile(
+    identityId: string,
+    file: FileLike,
+    options?: VerifyFileV2Options,
+  ): Promise<unknown> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    const result = await identity.verifyFile(file, options);
+    this._emit("verify", result);
+    return result;
+  }
+
+  // ==========================================================================
+  // ── VERSION-AWARE SIGNATURE PARSING AND VERIFICATION ───────────────────────
+  // ==========================================================================
+
+  /** Parse a serialized V1 or V2 signature using the Signature root dispatcher. */
+  deserializeSignatureVersioned(serialized: string): ReturnType<typeof MajikSignature.deserialize> {
+    if (!serialized?.trim()) throw new TypeError("Serialized signature is required");
+    return MajikSignature.deserialize(serialized);
+  }
+
+  /** Return the declared protocol version; unsupported or missing versions throw. */
+  getSignatureProtocolVersion(input: unknown): 1 | 2 {
+    return MajikSignature.getProtocolVersion(input);
+  }
+
+  /**
+   * Extract version-aware display metadata without verifying the signature.
+   * This is for presentation only; callers must still verify against an
+   * independently trusted signer before treating the metadata as authentic.
+   */
+  getSignatureMetadataVersioned(serialized: string): {
+    signerId: string;
+    timestamp: string;
+    contentType?: string;
+    contentHash?: string;
+    version: 1 | 2;
+  } | null {
+    if (!serialized?.trim()) return null;
+    try {
+      const parsed = MajikSignature.deserialize(serialized) as unknown as
+        Record<string, unknown> & { toJSON?: () => Record<string, unknown> };
+      const record = parsed.toJSON ? parsed.toJSON() : parsed;
+      const hashValue = record.contentHash;
+      const contentHash =
+        typeof hashValue === "string"
+          ? hashValue
+          : hashValue && typeof hashValue === "object" &&
+              typeof (hashValue as Record<string, unknown>).hash === "string"
+            ? (hashValue as Record<string, unknown>).hash as string
+            : undefined;
+      return {
+        signerId: typeof record.signerId === "string" ? record.signerId : "",
+        timestamp: typeof record.timestamp === "string" ? record.timestamp : "",
+        contentType: typeof record.contentType === "string" ? record.contentType : undefined,
+        contentHash,
+        version: MajikSignature.getProtocolVersion(record),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Verify a V1 or V2 signature using the corresponding caller-selected trust
+   * descriptor. V2 requires ExpectedSignerV2; V1 requires MajikSignerPublicKeys.
+   */
+  async verifyVersioned(
+    content: Uint8Array | string,
+    signature: SignatureInput,
+    trustedSigner: ExpectedSignerV2 | MajikSignerPublicKeys,
+    optionsOrNow: VerifyOptionsV2 | Date = {},
+  ): Promise<VerificationResult | VerificationResultV2> {
+    const version = MajikSignature.getProtocolVersion(signature);
+    let result: VerificationResult | VerificationResultV2;
+    if (version === 2) {
+      if (optionsOrNow instanceof Date) {
+        throw new TypeError("Signature V2 verification options must be an object, not a Date");
+      }
+      result = await MajikSignature.v2.verify(
+        content,
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        trustedSigner as ExpectedSignerV2,
+        optionsOrNow,
+      );
+    } else {
+      result = MajikSignature.v1.verify(
+        content,
+        signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+        trustedSigner as MajikSignerPublicKeys,
+        optionsOrNow instanceof Date ? optionsOrNow : undefined,
+      );
+    }
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Build a V2 expected-signer descriptor from a loaded local account key. */
+  getExpectedSignerV2(accountId?: string, algorithms?: readonly string[]): ExpectedSignerV2 {
+    const id = accountId ?? this.getActiveAccount()?.id;
+    if (!id) throw new Error("No active account — call setActiveAccount() first");
+    const key = this._keys.get(id);
+    if (!key) throw new Error(`Account not found: "${id}"`);
+    return MajikSignature.expectedSignerFromKey(key, algorithms);
+  }
+
+  // ==========================================================================
+  // ── DIRECT SIGNATURE V2 WORKFLOWS ──────────────────────────────────────────
+  // ==========================================================================
+
+  /** Sign content into a new Signature V2 record. Existing sign() remains V1. */
+  async signV2(
+    content: Uint8Array | string,
+    options?: SignOptionsV2,
+    accountId?: string,
+  ): Promise<MajikSignatureRecordV2> {
+    return this._withSigningKey(accountId, "signV2", async (key) => {
+      const signature = await MajikSignature.v2.sign(content, key, options);
+      this._emit("sign", signature);
+      return signature;
+    });
+  }
+
+  /** Sign a file and embed a Signature V2 envelope. */
+  async signFileV2(
+    file: FileLike,
+    options?: SignFileV2Options,
+    accountId?: string,
+  ): Promise<SignFileV2Result> {
+    return this._withSigningKey(accountId, "signFileV2", async (key) => {
+      const result = await MajikSignature.v2.signFile(file, key, options);
+      this._emit("sign", result);
+      return result;
+    });
+  }
+
+  /** Sign a file without embedding; returns clean bytes and detached V2 evidence. */
+  async signFileDetachedV2(
+    file: FileLike,
+    options?: SignFileV2Options,
+    accountId?: string,
+  ): Promise<SignFileDetachedV2Result> {
+    return this._withSigningKey(accountId, "signFileDetachedV2", async (key) => {
+      const result = await MajikSignature.v2.signFileDetached(file, key, options);
+      this._emit("sign", result);
+      return result;
+    });
+  }
+
+  /** Verify an embedded V2 file signature against explicitly trusted signers. */
+  async verifyFileV2(
+    file: FileLike,
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    const result = await MajikSignature.v2.verifyFile(file, {
+      ...options,
+      expectedSigners,
+    });
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Verify clean file bytes against a detached V2 envelope and trusted signers. */
+  async verifyFileDetachedV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    const result = await MajikSignature.v2.verifyFileDetached(file, envelope, {
+      ...options,
+      expectedSigners,
+    });
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Sign a buffered file batch as a schema-v2 MJKSMAP or separate MJKSIG sidecars. */
+  async signBatchDetachedV2(
+    files: BatchFileInputV2[],
+    options?: BatchSignOptionsV2,
+    accountId?: string,
+  ): Promise<BatchSignResultV2> {
+    return this._withSigningKey(accountId, "signBatchDetachedV2", (key) =>
+      MajikSignature.v2.signBatchDetached(files, key, options),
+    );
+  }
+
+  /** Sign one-shot file streams into a V2 batch without materializing full files. */
+  async signBatchDetachedStreamV2(
+    files: StreamingBatchFileInputV2[],
+    options?: BatchStreamingOptionsV2,
+    accountId?: string,
+  ): Promise<BatchSignResultV2> {
+    return this._withSigningKey(accountId, "signBatchDetachedStreamV2", (key) =>
+      MajikSignature.v2.signBatchDetachedStream(files, key, options),
+    );
+  }
+
+  /** Verify a buffered V2 MJKSMAP batch against caller-supplied trusted signers. */
+  async verifyFilesFromMjksMapV2(
+    map: MajikSignatureMapV2,
+    files: BatchVerifyInputV2[],
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<BatchVerifyOptionsV2, "expectedSigners"> = {},
+  ): Promise<FileVerifyResultV2[]> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyFilesFromMjksMap(map, files, {
+      ...options,
+      expectedSigners,
+    });
+  }
+
+  /** Verify the chronological signer order in an embedded V2 file. */
+  async verifyFileOrderV2(
+    file: FileLike,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options?: VerifyFileOrderV2Options,
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignature.v2.verifyFileOrder(file, expectedOrder, options);
+  }
+
+  /** Verify the V2 revision commitment chain in an embedded file. */
+  async verifyFileChainV2(
+    file: FileLike,
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileChainVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyFileChain(file, { ...options, expectedSigners });
+  }
+
+  /** Verify archived historical file bytes against the V2 revision chain. */
+  async verifyFileRevisionsV2(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    expectedSigners: ExpectedSignerV2[],
+    options?: VerifyFileRevisionsV2Options,
+  ): Promise<RevisionSetVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyFileRevisions(finalFile, revisions, {
+      ...options,
+      expectedSigners,
+    });
+  }
+
+  /** Add a cryptographic integrity seal using the selected account's V2 key. */
+  async sealFileV2(
+    file: FileLike,
+    options?: {
+      timestamp?: string;
+      mimeType?: string;
+      forceFallback?: boolean;
+      hashAlgorithm?: SignOptionsV2["hashAlgorithm"];
+    },
+    accountId?: string,
+  ): Promise<unknown> {
+    return this._withSigningKey(accountId, "sealFileV2", (key) =>
+      MajikSignature.seal(file, key, options),
+    );
+  }
+
+  verifySealV2(file: FileLike): ReturnType<typeof MajikSignature.verifySeal> {
+    return MajikSignature.verifySeal(file);
+  }
+
+  canAnchorV2(file: FileLike): ReturnType<typeof MajikSignature.canAnchor> {
+    return MajikSignature.canAnchor(file);
+  }
+
+  buildChainAnchorMemoV2(sealHash: string): string {
+    return MajikSignature.buildChainAnchorMemo(sealHash);
+  }
+
+  registerChainAnchorV2(
+    file: FileLike,
+    anchor: ChainAnchorV2,
+  ): ReturnType<typeof MajikSignature.registerChainAnchor> {
+    return MajikSignature.registerChainAnchor(file, anchor);
+  }
+
+  getChainAnchorsV2(file: FileLike): Promise<ChainAnchorV2[]> {
+    return MajikSignature.getChainAnchors(file);
   }
 
   // ==========================================================================
