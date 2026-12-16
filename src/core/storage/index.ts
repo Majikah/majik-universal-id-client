@@ -27,3 +27,8 @@ export * from "./keystore/adapter-idb";
 export * from "./keystore/adapter-sql";
 export * from "./keystore/adapter-memory";
 export type * from "./keystore/_types";
+
+export * from "./universal-id/_types";
+export * from "./universal-id/adapter-idb";
+export * from "./universal-id/adapter-memory";
+export * from "./universal-id/adapter-sql";
