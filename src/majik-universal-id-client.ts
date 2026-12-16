@@ -70,7 +70,9 @@ import type {
   CreateUniversalIDV2Options,
   FromJSONOptions,
   MajikUniversalIDBundle,
+  MajikUniversalIDJSON,
   MajikUniversalIDV2Bundle,
+  MajikUniversalIDV2JSON,
 } from "@majikah/majik-universal-id";
 import { MajikUniversalIDManager } from "./core/identity-manager";
 import type { MajikUniversalIDStorageAdapter } from "./core/storage";
@@ -2116,7 +2118,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
    * explicitly requests migration with the matching unlocked MajikKey.
    */
   async importUniversalID(
-    input: string | Record<string, unknown>,
+    input: string | MajikUniversalIDJSON | MajikUniversalIDV2JSON,
     options?: FromJSONOptions,
   ): Promise<MajikUniversalID> {
     const identity = await MajikUniversalID.fromJSON(input, options);
