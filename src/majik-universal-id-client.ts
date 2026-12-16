@@ -73,6 +73,7 @@ import type {
   MajikUniversalIDJSON,
   MajikUniversalIDV2Bundle,
   MajikUniversalIDV2JSON,
+  RotationReason,
 } from "@majikah/majik-universal-id";
 import { MajikUniversalIDManager } from "./core/identity-manager";
 import type { MajikUniversalIDStorageAdapter } from "./core/storage";
@@ -2207,6 +2208,137 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     );
     this._emit("identity-updated", identity);
     return identity;
+  }
+
+  /**
+   * Update the username claim. MUID V2 requires the bound unlocked key and
+   * re-attests the identity; V1 retains its legacy direct mutation behavior.
+   */
+  async updateUniversalIDUsername(
+    identityId: string,
+    username: string | null,
+    accountId?: string,
+  ): Promise<MajikUniversalID> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+
+    if (identity.protocolVersion === 1) {
+      identity.username = username;
+    } else {
+      await this._withSigningKey(
+        accountId,
+        "updateUniversalIDUsername",
+        async (key) => {
+          await identity.updateUsername(username, key);
+        },
+      );
+    }
+    await this._identityManager.save(identity);
+    this._emit("identity-updated", identity);
+    return identity;
+  }
+
+  /** Add an algorithm namespace and re-attest a MUID V2 identity. */
+  async addUniversalIDPublicKey(
+    identityId: string,
+    namespace: KeyId,
+    accountId?: string,
+    publicKey?: Uint8Array,
+  ): Promise<MajikUniversalID> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("Public-key registry mutations require a MUID V2 identity");
+    }
+    await this._withSigningKey(
+      accountId,
+      "addUniversalIDPublicKey",
+      async (key) => {
+        await identity.addPublicKey(namespace, key, publicKey);
+      },
+    );
+    await this._identityManager.save(identity);
+    this._emit("identity-updated", identity);
+    return identity;
+  }
+
+  /** Replace a registered public-key namespace and re-attest the identity. */
+  async updateUniversalIDPublicKey(
+    identityId: string,
+    namespace: KeyId,
+    accountId?: string,
+    publicKey?: Uint8Array,
+  ): Promise<MajikUniversalID> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("Public-key registry mutations require a MUID V2 identity");
+    }
+    await this._withSigningKey(
+      accountId,
+      "updateUniversalIDPublicKey",
+      async (key) => {
+        await identity.updatePublicKey(namespace, key, publicKey);
+      },
+    );
+    await this._identityManager.save(identity);
+    this._emit("identity-updated", identity);
+    return identity;
+  }
+
+  /** Remove an optional public-key namespace and re-attest the identity. */
+  async removeUniversalIDPublicKey(
+    identityId: string,
+    namespace: KeyId,
+    accountId?: string,
+  ): Promise<MajikUniversalID> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("Public-key registry mutations require a MUID V2 identity");
+    }
+    await this._withSigningKey(
+      accountId,
+      "removeUniversalIDPublicKey",
+      async (key) => {
+        await identity.removePublicKey(namespace, key);
+      },
+    );
+    await this._identityManager.save(identity);
+    this._emit("identity-updated", identity);
+    return identity;
+  }
+
+  /**
+   * Rotate the identity to another locally-managed unlocked key. The key is
+   * selected by account ID, and MUID validates the new key and attestation.
+   */
+  async rotateUniversalIDKey(
+    identityId: string,
+    user: MajikUser,
+    newAccountId: string,
+    reason: RotationReason,
+  ): Promise<{
+    identity: MajikUniversalID;
+    newGeneration: Omit<
+      import("@majikah/majik-universal-id").KeyGenerationRecord,
+      "id" | "muid_id"
+    >;
+    rotationCertificate?: import("@majikah/majik-signature").MajikSignatureJSON;
+  }> {
+    const identity = this._identityManager.get(identityId);
+    if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("Key rotation through this client requires a MUID V2 identity");
+    }
+    const rotation = await this._withSigningKey(
+      newAccountId,
+      "rotateUniversalIDKey",
+      async (newKey) => identity.rotateKey(user, newKey, { reason }),
+    );
+    await this._identityManager.save(identity);
+    this._emit("identity-updated", identity);
+    return { identity, ...rotation };
   }
 
   /**
