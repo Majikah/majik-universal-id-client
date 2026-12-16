@@ -19,8 +19,10 @@ import type {
   BatchSignOptionsV2,
   BatchSignResultV2,
   BatchStreamingOptionsV2,
+  BatchStreamingVerifyOptionsV2,
   BatchVerifyInputV2,
   BatchVerifyOptionsV2,
+  BatchVerifySummaryV2,
   ChainAnchorV2,
   ExpectedSignerV2,
   FileChainVerificationV2,
@@ -37,6 +39,7 @@ import type {
   SignFileV2Result,
   SignOptionsV2,
   StreamingBatchFileInputV2,
+  StreamingBatchVerifyInputV2,
   VerifyFileOrderV2Options,
   VerifyFileRevisionsV2Options,
   VerifyFileV2Options,
@@ -2214,7 +2217,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     content: Uint8Array | string,
     options?: SignOptionsV2,
     accountId?: string,
-  ): Promise<unknown> {
+  ): Promise<Awaited<ReturnType<MajikUniversalID["signContent"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
     return this._withSigningKey(
@@ -2234,7 +2237,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     content: Uint8Array | string,
     signature: SignatureInput | string,
     options?: VerifyOptionsV2,
-  ): Promise<unknown> {
+  ): Promise<Awaited<ReturnType<MajikUniversalID["verifyContent"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
     const result = await identity.verifyContent(content, signature, options);
@@ -2248,7 +2251,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     file: FileLike,
     options?: SignFileV2Options,
     accountId?: string,
-  ): Promise<unknown> {
+  ): Promise<Awaited<ReturnType<MajikUniversalID["signFile"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
     return this._withSigningKey(
@@ -2267,7 +2270,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     identityId: string,
     file: FileLike,
     options?: VerifyFileV2Options,
-  ): Promise<unknown> {
+  ): Promise<Awaited<ReturnType<MajikUniversalID["verifyFile"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
     const result = await identity.verifyFile(file, options);
@@ -2340,6 +2343,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     const version = MajikSignature.getProtocolVersion(signature);
     let result: VerificationResult | VerificationResultV2;
     if (version === 2) {
+      if (!("keys" in trustedSigner) || !Array.isArray(trustedSigner.keys)) {
+        throw new TypeError("Signature V2 verification requires an ExpectedSignerV2 descriptor");
+      }
       if (optionsOrNow instanceof Date) {
         throw new TypeError("Signature V2 verification options must be an object, not a Date");
       }
@@ -2486,6 +2492,29 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     });
   }
 
+  /** Verify one-shot file streams against a V2 MJKSMAP without materializing files. */
+  async verifyFilesFromMjksMapStreamV2(
+    map: MajikSignatureMapV2,
+    files: StreamingBatchVerifyInputV2[],
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<BatchStreamingVerifyOptionsV2, "expectedSigners"> = {},
+  ): Promise<FileVerifyResultV2[]> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyFilesFromMjksMapStream(map, files, {
+      ...options,
+      expectedSigners,
+    });
+  }
+
+  /** Aggregate per-file V2 batch results into a compact summary. */
+  summarizeBatchVerificationV2(
+    results: readonly FileVerifyResultV2[],
+  ): BatchVerifySummaryV2 {
+    return MajikSignature.v2.summarizeBatchVerification(results);
+  }
+
   /** Verify the chronological signer order in an embedded V2 file. */
   async verifyFileOrderV2(
     file: FileLike,
@@ -2533,7 +2562,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       hashAlgorithm?: SignOptionsV2["hashAlgorithm"];
     },
     accountId?: string,
-  ): Promise<unknown> {
+  ): Promise<Awaited<ReturnType<typeof MajikSignature.seal>>> {
     return this._withSigningKey(accountId, "sealFileV2", (key) =>
       MajikSignature.seal(file, key, options),
     );
