@@ -3,7 +3,7 @@
  *
  */
 
-import { MajikKey, MajikKeyAddress } from "@majikah/majik-key";
+import { KeyId, MajikKey, MajikKeyAddress } from "@majikah/majik-key";
 
 import {
   MajikContact,
@@ -2371,6 +2371,96 @@ export class MajikUniversalIdClient extends MajikKeyClient<
         optionsOrNow instanceof Date ? optionsOrNow : undefined,
       );
     }
+    this._emit("verify", result);
+    return result;
+  }
+
+  /**
+   * Build a V2 trust descriptor from the signing keys currently stored on a
+   * local contact card. The current contact schema supports the standard
+   * Ed25519 + ML-DSA-87 hybrid pair; custom profiles need a complete trusted
+   * ExpectedSignerV2 supplied by the calling application.
+   */
+  getExpectedSignerV2ForContact(contactId: string): ExpectedSignerV2 {
+    if (!contactId?.trim()) throw new TypeError("Contact ID is required");
+    const contact = this._contacts.getContact(contactId);
+    if (!contact) throw new Error(`Contact not found: "${contactId}"`);
+    if (!contact.edPublicKeyBase64 || !contact.mlDsaPublicKeyBase64) {
+      throw new Error(
+        `Contact "${contactId}" does not contain both Ed25519 and ML-DSA-87 public keys`,
+      );
+    }
+    return {
+      signerId: contact.fingerprint as ExpectedSignerV2["signerId"],
+      keys: [
+        { id: KeyId.ED25519, publicKey: contact.edPublicKeyBase64 },
+        { id: KeyId.ML_DSA_87, publicKey: contact.mlDsaPublicKeyBase64 },
+      ],
+    };
+  }
+
+  /** Verify V2 content against a locally-stored contact's trusted hybrid key pair. */
+  async verifyWithContactV2(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON | string,
+    contactId: string,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2> {
+    const expectedSigner = this.getExpectedSignerV2ForContact(contactId);
+    const parsed = typeof signature === "string"
+      ? MajikSignature.deserialize(signature)
+      : signature;
+    if (MajikSignature.getProtocolVersion(parsed) !== 2) {
+      throw new TypeError("verifyWithContactV2 requires a Signature V2 record");
+    }
+    if (parsed.signerId !== expectedSigner.signerId) {
+      const result: VerificationResultV2 = {
+        valid: false,
+        signerId: parsed.signerId,
+        timestamp: parsed.timestamp,
+        contentHash: parsed.contentHash,
+        reason: "Signature signer does not match the selected contact",
+      };
+      this._emit("verify", result);
+      return result;
+    }
+    const result = await MajikSignature.v2.verify(
+      content,
+      parsed as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+      expectedSigner,
+      options,
+    );
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Verify an embedded V2 file using the contact's trusted hybrid key pair. */
+  async verifyFileWithContactV2(
+    file: FileLike,
+    contactId: string,
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    const expectedSigner = this.getExpectedSignerV2ForContact(contactId);
+    const result = await MajikSignature.v2.verifyFile(file, {
+      ...options,
+      expectedSigners: [expectedSigner],
+    });
+    this._emit("verify", result);
+    return result;
+  }
+
+  /** Verify a detached V2 file envelope against a contact's trusted hybrid key pair. */
+  async verifyFileDetachedWithContactV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    contactId: string,
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    const expectedSigner = this.getExpectedSignerV2ForContact(contactId);
+    const result = await MajikSignature.v2.verifyFileDetached(file, envelope, {
+      ...options,
+      expectedSigners: [expectedSigner],
+    });
     this._emit("verify", result);
     return result;
   }
