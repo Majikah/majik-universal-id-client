@@ -71,6 +71,10 @@ The additive V2 methods are:
 | Method | Purpose |
 |---|---|
 | `getExpectedSignerV2(accountId?, algorithms?)` | Build a V2 trust descriptor from a local MajikKey public-key set. |
+| `getExpectedSignerV2ForContact(contactId)` | Build a V2 trust descriptor from the contact card's Ed25519 + ML-DSA-87 public keys. |
+| `verifyWithContactV2(content, signature, contactId, options?)` | Verify a V2 content signature against a locally trusted contact. |
+| `verifyFileWithContactV2(file, contactId, options?)` | Verify an embedded V2 file signature against a locally trusted contact. |
+| `verifyFileDetachedWithContactV2(file, envelope, contactId, options?)` | Verify detached V2 file evidence against a locally trusted contact. |
 | `signV2(content, options?, accountId?)` | Create a V2 content signature. |
 | `signFileV2(file, options?, accountId?)` | Create an embedded V2 file signature. |
 | `signFileDetachedV2(file, options?, accountId?)` | Create detached V2 file evidence. |
@@ -99,7 +103,7 @@ The additive V2 methods are:
 - V2 content verification requires an `ExpectedSignerV2` descriptor.
 - V2 file verification requires at least one caller-supplied expected signer.
 - The client does not promote keys embedded in an untrusted signature or envelope into trusted signer records.
-- Contact records in the current client model retain the legacy Ed25519/ML-DSA contact-key projection. For additional namespaces, resolve a complete trusted V2 signer descriptor from a trusted account/key registry and pass it explicitly.
+- Contact convenience verification currently supports the public-key pair represented by existing contact cards: Ed25519 and ML-DSA-87. MUID custom or extended profiles require a full algorithm-indexed trusted descriptor resolved from an account/key registry and supplied explicitly.
 - `registerChainAnchorV2()` records metadata supplied by the caller. It does not submit a transaction or prove external chain finality. Submit the memo, independently confirm the transaction, and only then register its confirmed metadata.
 
 ## Events
