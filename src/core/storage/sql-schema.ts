@@ -10,6 +10,7 @@ export const MAJIKAH_SQL_TABLES = {
   MAJIK_KEYS: "majik_keys",
   MAJIK_CONTACTS: "majik_contacts",
   MAJIK_CONTACT_GROUPS: "majik_contact_groups",
+  MAJIK_UNIVERSAL_IDS: "majik_universal_ids",
 } as const;
 
 export type MajikahSQLTable =
@@ -90,9 +91,21 @@ CREATE INDEX IF NOT EXISTS idx_majik_contact_groups_created_at
 ON ${MAJIKAH_SQL_TABLES.MAJIK_CONTACT_GROUPS}(created_at);
 `;
 
+export const MAJIKAH_SQL_SCHEMA_MAJIK_UNIVERSAL_IDS: MajikahSQLSchema = `
+CREATE TABLE IF NOT EXISTS ${MAJIKAH_SQL_TABLES.MAJIK_UNIVERSAL_IDS} (
+  id TEXT PRIMARY KEY,
+  json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_majik_universal_ids_updated_at
+ON ${MAJIKAH_SQL_TABLES.MAJIK_UNIVERSAL_IDS}(updated_at);
+`;
+
 export const MAJIKAH_SQL_SCHEMA_FULL: MajikahSQLSchema = buildSchemaSQL([
   MAJIKAH_SQL_SCHEMA_MAJIK_CLIENT_STATE,
   MAJIKAH_SQL_SCHEMA_MAJIK_KEYS,
   MAJIKAH_SQL_SCHEMA_MAJIK_CONTACTS,
   MAJIKAH_SQL_SCHEMA_MAJIK_CONTACT_GROUPS,
+  MAJIKAH_SQL_SCHEMA_MAJIK_UNIVERSAL_IDS,
 ]);
