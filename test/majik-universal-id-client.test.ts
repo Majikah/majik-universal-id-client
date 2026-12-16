@@ -153,6 +153,42 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
     expect(emit).toHaveBeenCalledWith("sign", result);
   });
 
+  it("persists MUID V2 username changes after re-attestation", async () => {
+    const key = {} as MajikKey;
+    const identity = {
+      id: "muid-update",
+      protocolVersion: 2,
+      updateUsername: vi.fn().mockResolvedValue(undefined),
+    } as unknown as MajikUniversalID;
+    const save = vi.fn().mockResolvedValue(identity);
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+    Object.defineProperty(client, "_identityManager", {
+      value: {
+        get: vi.fn().mockReturnValue(identity),
+        save,
+      },
+    });
+    Object.defineProperty(client, "_withSigningKey", {
+      value: async (
+        _accountId: string | undefined,
+        _operation: string,
+        callback: (signingKey: MajikKey) => Promise<unknown>,
+      ) => callback(key),
+    });
+    const emit = vi.fn();
+    Object.defineProperty(client, "_emit", { value: emit });
+
+    await expect(
+      client.updateUniversalIDUsername("muid-update", "new-handle"),
+    ).resolves.toBe(identity);
+
+    expect(identity.updateUsername).toHaveBeenCalledWith("new-handle", key);
+    expect(save).toHaveBeenCalledWith(identity);
+    expect(emit).toHaveBeenCalledWith("identity-updated", identity);
+  });
+
   it("routes explicit signV2() through the V2 handler while sign() remains V1", async () => {
     const key = {} as MajikKey;
     const signature = {} as MajikSignatureRecordV1;
