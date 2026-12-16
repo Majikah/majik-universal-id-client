@@ -2220,6 +2220,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   ): Promise<Awaited<ReturnType<MajikUniversalID["signContent"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("MUID V1 identities must be explicitly migrated before using identity-bound V2 signing");
+    }
     return this._withSigningKey(
       accountId,
       "signUniversalIDContent",
@@ -2254,6 +2257,9 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   ): Promise<Awaited<ReturnType<MajikUniversalID["signFile"]>>> {
     const identity = this._identityManager.get(identityId);
     if (!identity) throw new Error(`MUID identity not found: "${identityId}"`);
+    if (identity.protocolVersion !== 2) {
+      throw new Error("MUID V1 identities must be explicitly migrated before using identity-bound V2 file signing");
+    }
     return this._withSigningKey(
       accountId,
       "signUniversalIDFile",
@@ -2524,6 +2530,21 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     return MajikSignature.v2.verifyFileOrder(file, expectedOrder, options);
   }
 
+  /** Verify chronological signer order against clean bytes and a detached V2 envelope. */
+  async verifyFileDetachedOrderV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options?: VerifyFileOrderV2Options,
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignature.v2.verifyFileDetachedOrder(
+      file,
+      envelope,
+      expectedOrder,
+      options,
+    );
+  }
+
   /** Verify the V2 revision commitment chain in an embedded file. */
   async verifyFileChainV2(
     file: FileLike,
@@ -2534,6 +2555,22 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       throw new TypeError("At least one trusted V2 expected signer is required");
     }
     return MajikSignature.v2.verifyFileChain(file, { ...options, expectedSigners });
+  }
+
+  /** Verify a detached V2 revision chain using clean file bytes and trusted signers. */
+  async verifyDetachedChainV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedSigners: ExpectedSignerV2[],
+    options: Omit<VerifyFileV2Options, "expectedSigners"> = {},
+  ): Promise<FileChainVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyDetachedChain(file, envelope, {
+      ...options,
+      expectedSigners,
+    });
   }
 
   /** Verify archived historical file bytes against the V2 revision chain. */
@@ -2550,6 +2587,25 @@ export class MajikUniversalIdClient extends MajikKeyClient<
       ...options,
       expectedSigners,
     });
+  }
+
+  /** Verify archived historical bytes against a detached V2 revision envelope. */
+  async verifyFileRevisionsDetachedV2(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    expectedSigners: ExpectedSignerV2[],
+    options?: VerifyFileRevisionsV2Options,
+  ): Promise<RevisionSetVerificationV2> {
+    if (!expectedSigners?.length) {
+      throw new TypeError("At least one trusted V2 expected signer is required");
+    }
+    return MajikSignature.v2.verifyFileRevisionsDetached(
+      finalFile,
+      revisions,
+      envelope,
+      { ...options, expectedSigners },
+    );
   }
 
   /** Add a cryptographic integrity seal using the selected account's V2 key. */
