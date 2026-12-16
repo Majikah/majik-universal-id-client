@@ -40,6 +40,10 @@ describe("MajikUniversalIdClient.createUniversalID", () => {
       MajikUniversalIdClient.prototype,
     ) as MajikUniversalIdClient;
     Object.defineProperty(client, "_emit", { value: emit });
+    const saveIdentity = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(client, "_identityManager", {
+      value: { save: saveIdentity },
+    });
 
     const user = {} as MajikUser;
     const key = {} as MajikKey;
@@ -56,6 +60,7 @@ describe("MajikUniversalIdClient.createUniversalID", () => {
     resolveCreation(identity);
 
     await expect(result).resolves.toBe(identity);
+    expect(saveIdentity).toHaveBeenCalledWith(identity);
     expect(emit).toHaveBeenCalledOnce();
     expect(emit).toHaveBeenCalledWith("create-id", identity);
   });
@@ -103,6 +108,80 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
     expect(signV1).toHaveBeenCalledWith("hello", key, undefined);
     expect(result.signature).toBe(signature);
     expect(emit).toHaveBeenCalledWith("sign", result);
+  });
+
+  it("routes explicit signV2() through the V2 handler while sign() remains V1", async () => {
+    const key = {} as MajikKey;
+    const signature = {} as MajikSignatureRecordV1;
+    const signV2 = vi
+      .spyOn(
+        Object.getPrototypeOf(MajikSignature.v2) as {
+          sign: typeof MajikSignature.v2.sign;
+        },
+        "sign",
+      )
+      .mockResolvedValue(signature as never);
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+    Object.defineProperty(client, "_emit", { value: vi.fn() });
+    Object.defineProperty(client, "_withSigningKey", {
+      value: async (
+        _accountId: string | undefined,
+        _operation: string,
+        callback: (signingKey: MajikKey) => Promise<unknown>,
+      ) => callback(key),
+    });
+
+    await client.signV2("hello", { contentType: "text/plain" });
+
+    expect(signV2).toHaveBeenCalledWith(
+      "hello",
+      key,
+      { contentType: "text/plain" },
+    );
+  });
+
+  it("requires caller-trusted expected signers for V2 file verification", async () => {
+    const expectedSigner = {} as Parameters<
+      typeof MajikSignature.v2.verifyFile
+    >[1]["expectedSigners"][number];
+    const verification = { valid: true } as never;
+    const verifyFile = vi
+      .spyOn(
+        Object.getPrototypeOf(MajikSignature.v2) as {
+          verifyFile: typeof MajikSignature.v2.verifyFile;
+        },
+        "verifyFile",
+      )
+      .mockResolvedValue(verification);
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+    Object.defineProperty(client, "_emit", { value: vi.fn() });
+
+    await expect(
+      client.verifyFileV2(new Blob(["document"]), [expectedSigner]),
+    ).resolves.toBe(verification);
+
+    expect(verifyFile).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.objectContaining({ expectedSigners: [expectedSigner] }),
+    );
+
+    await expect(
+      client.verifyFileV2(new Blob(["document"]), []),
+    ).rejects.toThrow("At least one trusted V2 expected signer is required");
+  });
+
+  it("reads signature protocol versions from the declared wire version", () => {
+    const client = Object.create(
+      MajikUniversalIdClient.prototype,
+    ) as MajikUniversalIdClient;
+
+    expect(client.getSignatureProtocolVersion({ version: 1 })).toBe(1);
+    expect(client.getSignatureProtocolVersion({ version: 2 })).toBe(2);
+    expect(() => client.getSignatureProtocolVersion({ version: 3 })).toThrow();
   });
 
   it("verifies SLinks using the Signature V2 expected-signer descriptor", async () => {
