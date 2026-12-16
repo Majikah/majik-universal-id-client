@@ -84,3 +84,41 @@ npm install @majikah/majik-universal-id-client@1.0.0
 ```
 
 After updating, run your project's typecheck and integration tests, especially tests that create MUID identities, verify SLinks, or exchange stored signature records with other services.
+
+## Migration: client 1.0.0 to 1.1.0
+
+Client 1.1.0 adds MUID identity storage/lifecycle APIs and explicit Signature V2 workflows. The release is additive: existing V1 convenience methods retain their V1 wire behavior.
+
+### Identity persistence
+
+The client now owns a `MajikUniversalIDManager` and accepts `adapters.identities`. The default is in-memory. Use `IDB_ADAPTER_UNIVERSAL_ID` for browser persistence or `SQLiteMajikUniversalIDAdapter` with the MUID table schema for SQLite.
+
+Identity persistence stores a compact projection together with the authoritative binary MUID artifact. It does not persist decrypted private information. Existing deployments do not get automatic import of identities held outside this new adapter; import them with `importUniversalID()`, `importUniversalIDFromBase64()`, or `importUniversalIDBundle()`.
+
+### New identity lifecycle APIs
+
+- `getUniversalID()`, `listUniversalIDs()`, and `removeUniversalID()`.
+- `importUniversalID()`, `importUniversalIDFromBase64()`, and `importUniversalIDBundle()`.
+- `exportUniversalIDAsJSON()`, `exportUniversalIDAsBase64()`, `exportUniversalIDArtifact()`, and `exportUniversalIDBundle()`.
+- `migrateUniversalIDToV2()` for explicit V1-to-V2 migration.
+- `updateUniversalIDUsername()`, `addUniversalIDPublicKey()`, `updateUniversalIDPublicKey()`, and `removeUniversalIDPublicKey()` for signed V2 identity mutations.
+- `rotateUniversalIDKey()` for identity key rotation to another locally-managed unlocked account.
+
+Newly created identities are saved through the configured adapter before the `create-id` event is emitted. Hydration reconstructs stored identities through `MajikUniversalID.fromBundle()`. V1 identities are not silently upgraded. Migration requires the matching unlocked MajikKey.
+
+### Signature V2 APIs
+
+The existing `sign()`, `verify()`, `signText()`, detached helpers, and V1 file helpers remain on Signature V1. Use the explicit `signV2()`, `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()` methods for generic Signature V2 workflows.
+
+Use `deserializeSignatureVersioned()`, `getSignatureProtocolVersion()`, `getSignatureMetadataVersioned()`, and `verifyVersioned()` when handling mixed V1/V2 signature records. V2 verification requires an `ExpectedSignerV2` built from a trusted account, contact, or key registry. The client can construct a descriptor from the Ed25519 and ML-DSA-87 fields in an existing contact card through `getExpectedSignerV2ForContact()`; the related `verifyWithContactV2()` and file-verification methods use that descriptor. The current contact-card format does not carry custom/extended signature algorithm keys, so custom profiles must use a complete independently trusted descriptor supplied by the application. Do not use public keys embedded in an untrusted record as a trust source.
+
+For MUID V2 identity-bound signing, use `signUniversalIDContent()`, `verifyUniversalIDContent()`, `signUniversalIDFile()`, and `verifyUniversalIDFile()`. Identity-bound signing enforces the active identity's signed key profile. MUID V1 identities must be explicitly migrated before using the identity-bound V2 signing methods.
+
+### Batch, revision, seal, and anchor workflows
+
+Client 1.1.0 exposes buffered and streaming MJKSMAP verification/signing, embedded and detached signer-order and revision verification, V2 sealing, and chain-anchor metadata helpers. Chain-anchor helpers only build/register metadata. They do not submit blockchain transactions or confirm finality.
+
+### Package version
+
+The package version is prepared as `1.1.0`. This PR does not publish the package or create a release tag. Run CI and the release checks before publishing.
+

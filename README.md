@@ -6,7 +6,7 @@
 
 [![IANA MUID](https://img.shields.io/badge/IANA-vnd.majikah.muid-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.muid) [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig)
 
-**Majik Universal ID Client** is the TypeScript client layer for applications built on the Majikah identity ecosystem. It combines local Majik Key account management, contact and group management, Signature V1 content workflows, MUID V2 identity creation, and SLink V2 verification behind one client.
+**Majik Universal ID Client** is the TypeScript client layer for applications built on the Majikah identity ecosystem. It combines local Majik Key account management, contact and group management, versioned MUID V1/V2 identity lifecycle, Signature V1 compatibility, explicit Signature V2 workflows, and SLink V2 verification behind one client.
 
 The client is designed to keep key material and client data under the application's configured storage adapters. It uses in-memory adapters by default; configure persistent adapters before relying on the client across application restarts.
 
@@ -121,6 +121,95 @@ The client emits `create-id` only after the asynchronous factory resolves. Event
 
 See the [Majik Universal ID repository](https://github.com/Majikah/majik-universal-id) for the MUID V2 artifact and protocol APIs.
 
+## MUID identity lifecycle and persistence
+
+The client exposes the version-aware `MajikUniversalID` facade for creating, importing, restoring, migrating, and exporting identities. New identities are created with MUID V2 and its Signature V2 identity attestation.
+
+### Persistent identity storage
+
+Configure an identity adapter alongside the existing key, client-state, and contact adapters:
+
+```ts
+import {
+  IDB_ADAPTER_CLIENT_STATE,
+  IDB_ADAPTER_CONTACT,
+  IDB_ADAPTER_CONTACT_GROUP,
+  IDB_ADAPTER_KEYSTORE,
+  IDB_ADAPTER_UNIVERSAL_ID,
+  MajikUniversalIdClient,
+} from "@majikah/majik-universal-id-client";
+
+const client = await MajikUniversalIdClient.create({
+  adapters: {
+    keys: IDB_ADAPTER_KEYSTORE,
+    clientState: IDB_ADAPTER_CLIENT_STATE,
+    contacts: {
+      contacts: IDB_ADAPTER_CONTACT,
+      groups: IDB_ADAPTER_CONTACT_GROUP,
+    },
+    identities: IDB_ADAPTER_UNIVERSAL_ID,
+  },
+});
+```
+
+The default identity adapter is in-memory. IndexedDB and SQLite adapters are also exported. Identity persistence uses the MUID split-persistence format: compact JSON plus the authoritative binary `.muid` artifact. Decrypted private information is not written to the identity adapter.
+
+### Create, import, restore, and export
+
+```ts
+const identity = await client.createUniversalID(user, key, {
+  account_id: tenantAccountId,
+  signatureProfile: "hybrid-standard",
+  // Optional: privateInfoKemKeyId, hashAlgorithm, or custom signatureAlgorithms.
+});
+
+// Export a complete split-persistence bundle.
+const bundle = await client.exportUniversalIDBundle(identity.id);
+
+// Restore and cryptographically validate the bundle.
+const restored = await client.importUniversalIDBundle(bundle);
+
+// Full JSON and Base64 are available when an integration requires them.
+const json = client.exportUniversalIDAsJSON(restored.id);
+const base64 = client.exportUniversalIDAsBase64(restored.id);
+```
+
+Use `importUniversalID()` for full JSON and `importUniversalIDFromBase64()` for Base64 full JSON. Use `importUniversalIDBundle()` for split persistence. Compact JSON alone is not a complete identity and must not be passed to the full-JSON importer.
+
+### Update and rotate identities
+
+V2 identity mutations are re-attested by MUID and persisted by the client after success:
+
+```ts
+await client.updateUniversalIDUsername(identity.id, "new-handle", account.id);
+import { KeyId } from "@majikah/majik-key";
+
+await client.addUniversalIDPublicKey(identity.id, KeyId.SLH_DSA_SHA2_128S, account.id);
+
+// Rotate to an existing, unlocked account key.
+await client.rotateUniversalIDKey(
+  identity.id,
+  user,
+  replacementAccount.id,
+  "voluntary",
+);
+```
+
+Key-registry mutations and rotation require MUID V2. Historical V1 identities must first be explicitly migrated. The client does not automatically choose a new signature profile during rotation; MUID preserves its active Signature V2 algorithm profile and checks the replacement key has those algorithms.
+
+### Explicit V1-to-V2 migration
+
+Loading a V1 identity never silently changes its protocol. Migration is explicit and requires the matching unlocked MajikKey:
+
+```ts
+const legacy = await client.importUniversalID(legacyIdentityJSON);
+
+// accountId identifies the locally-managed MajikKey to unlock.
+const migrated = await client.migrateUniversalIDToV2(legacy.id, accountId);
+```
+
+The MUID SDK checks the key binding and verifies the new attestation before the identity is replaced in the client cache and adapter.
+
 ## Signing and verification
 
 The client's established content-signing helpers deliberately use **Majik Signature V1 records**. This preserves the existing client signature and file-signature formats while the underlying Signature dependency is on 2.x.
@@ -145,7 +234,36 @@ Useful methods include:
 - `signFile()`, `signFileDetached()`, `verifyFile()`, and `verifyFileDetached()`.
 - `getSignatureMetadata()`, `getFileSignatureInfo()`, and `getSigningPublicKeys()`.
 
-V1 signature record types are available from the `@majikah/majik-signature/v1` subpath. The root `MajikSignature` facade exposes the current V2 API; do not use it to deserialize a legacy V1 record.
+V1 signature record types are available from the `@majikah/majik-signature/v1` subpath. Use `deserializeSignatureVersioned()`, `getSignatureProtocolVersion()`, and `verifyVersioned()` when the wire version is not known in advance. The established V1-only `deserializeSignature()` remains available for legacy callers.
+
+## Signature V2 workflows
+
+The existing `sign()`, `verify()`, text/detached helpers, and file helpers remain on Signature V1 for wire compatibility. Use the explicit V2 methods for new generic Signature V2 work:
+
+```ts
+const signatureV2 = await client.signV2("Hello, V2!", {
+  contentType: "text/plain",
+});
+
+const expectedSigner = client.getExpectedSignerV2(account.id);
+const verificationV2 = await client.verifyVersioned(
+  "Hello, V2!",
+  signatureV2,
+  expectedSigner,
+);
+```
+
+V2 file verification requires independently trusted signer descriptors. The verifier does not treat public keys embedded in an untrusted signature as proof of signer identity:
+
+```ts
+const { blob: signedFile } = await client.signFileV2(file);
+const trustedSigner = client.getExpectedSignerV2(account.id);
+const fileResult = await client.verifyFileV2(file, [trustedSigner]);
+```
+
+The explicit V2 surface also includes detached file signing and verification, buffered and streaming detached batch signing, MJKSMAP batch verification, signing-order checks, revision-chain verification, sealing, and chain-anchor helpers.
+
+For documents and content associated with a MUID identity, prefer `signUniversalIDContent()`, `verifyUniversalIDContent()`, `signUniversalIDFile()`, and `verifyUniversalIDFile()`. These delegate to the loaded identity so its registered signing profile and key registry are enforced. A historical V1 identity keeps its original V1 behavior until explicitly migrated.
 
 ## SLink V2
 
@@ -187,6 +305,7 @@ Contact persistence is configured separately through `adapters.contacts.contacts
 The client inherits the typed event interface from Majik Key Client and adds domain events including:
 
 - `create-id`
+- `identity-restored`, `identity-imported`, `identity-updated`, and `identity-removed`
 - `sign` and `verify`
 - `new-contact` and `removed-contact`
 - `new-contact-group` and `removed-contact-group`
