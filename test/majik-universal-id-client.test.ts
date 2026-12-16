@@ -143,9 +143,7 @@ describe("MajikUniversalIdClient crypto API version boundaries", () => {
   });
 
   it("requires caller-trusted expected signers for V2 file verification", async () => {
-    const expectedSigner = {} as Parameters<
-      typeof MajikSignature.v2.verifyFile
-    >[1]["expectedSigners"][number];
+    const expectedSigner = {} as never;
     const verification = { valid: true } as never;
     const verifyFile = vi
       .spyOn(
