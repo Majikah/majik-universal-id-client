@@ -284,6 +284,7 @@ Contact persistence is configured separately through `adapters.contacts.contacts
 The client inherits the typed event interface from Majik Key Client and adds domain events including:
 
 - `create-id`
+- `identity-restored`, `identity-imported`, `identity-updated`, and `identity-removed`
 - `sign` and `verify`
 - `new-contact` and `removed-contact`
 - `new-contact-group` and `removed-contact-group`
