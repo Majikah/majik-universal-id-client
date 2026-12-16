@@ -182,6 +182,8 @@ V2 identity mutations are re-attested by MUID and persisted by the client after 
 
 ```ts
 await client.updateUniversalIDUsername(identity.id, "new-handle", account.id);
+import { KeyId } from "@majikah/majik-key";
+
 await client.addUniversalIDPublicKey(identity.id, KeyId.SLH_DSA_SHA2_128S, account.id);
 
 // Rotate to an existing, unlocked account key.
@@ -189,7 +191,7 @@ await client.rotateUniversalIDKey(
   identity.id,
   user,
   replacementAccount.id,
-  "scheduled",
+  "voluntary",
 );
 ```
 
