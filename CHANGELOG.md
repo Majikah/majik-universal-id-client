@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - Add identity-bound content and file signing/verification that delegates to the loaded MUID protocol and signer profile.
 - Add explicit Signature V2 content/file signing, detached workflows, buffered/streaming batch operations, signer-order and revision verification, sealing, and chain-anchor helpers.
 - Add version-aware Signature parsing, metadata extraction, and verification while preserving the established V1 client methods.
+- Add V2 contact verification helpers using the contact card's trusted Ed25519 and ML-DSA-87 public-key pair.
 
 ### Changed
 - Persist newly-created identities through the configured identity adapter and hydrate stored bundles during client startup.
