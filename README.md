@@ -131,6 +131,10 @@ Configure an identity adapter alongside the existing key, client-state, and cont
 
 ```ts
 import {
+  IDB_ADAPTER_CLIENT_STATE,
+  IDB_ADAPTER_CONTACT,
+  IDB_ADAPTER_CONTACT_GROUP,
+  IDB_ADAPTER_KEYSTORE,
   IDB_ADAPTER_UNIVERSAL_ID,
   MajikUniversalIdClient,
 } from "@majikah/majik-universal-id-client";
