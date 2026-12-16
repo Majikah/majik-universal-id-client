@@ -101,6 +101,8 @@ Identity persistence stores a compact projection together with the authoritative
 - `importUniversalID()`, `importUniversalIDFromBase64()`, and `importUniversalIDBundle()`.
 - `exportUniversalIDAsJSON()`, `exportUniversalIDAsBase64()`, `exportUniversalIDArtifact()`, and `exportUniversalIDBundle()`.
 - `migrateUniversalIDToV2()` for explicit V1-to-V2 migration.
+- `updateUniversalIDUsername()`, `addUniversalIDPublicKey()`, `updateUniversalIDPublicKey()`, and `removeUniversalIDPublicKey()` for signed V2 identity mutations.
+- `rotateUniversalIDKey()` for identity key rotation to another locally-managed unlocked account.
 
 Newly created identities are saved through the configured adapter before the `create-id` event is emitted. Hydration reconstructs stored identities through `MajikUniversalID.fromBundle()`. V1 identities are not silently upgraded. Migration requires the matching unlocked MajikKey.
 
