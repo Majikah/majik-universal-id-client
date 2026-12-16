@@ -14,3 +14,4 @@ export { DEFAULT_USER_APP_PREFERENCES } from "./core/client-state-manager";
 export * from "./core/storage";
 
 export * from "./core/identity";
+export * from "./core/identity-manager";
