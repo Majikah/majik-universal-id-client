@@ -35,6 +35,11 @@ SQLite integrations must include `MAJIKAH_SQL_SCHEMA_MAJIK_UNIVERSAL_IDS` when c
 | `exportUniversalIDArtifact(id)` | Export versioned binary MUID bytes. |
 | `removeUniversalID(id)` | Remove the stored identity and cached instance. |
 | `migrateUniversalIDToV2(id, accountId?)` | Explicitly migrate a V1 identity using the matching unlocked account key. |
+| `updateUniversalIDUsername(id, username, accountId?)` | Update a username claim; V2 changes are re-attested and persisted. |
+| `addUniversalIDPublicKey(id, namespace, accountId?, publicKey?)` | Add a V2 key namespace and re-attest. |
+| `updateUniversalIDPublicKey(id, namespace, accountId?, publicKey?)` | Replace a V2 public key and re-attest. |
+| `removeUniversalIDPublicKey(id, namespace, accountId?)` | Remove an optional V2 key namespace and re-attest. |
+| `rotateUniversalIDKey(id, user, newAccountId, reason)` | Rotate a V2 identity to another locally-managed unlocked key. |
 
 The identity storage record contains the compact projection and the binary artifact. It does not contain decrypted private information. Hydration reconstructs each identity through `MajikUniversalID.fromBundle()`, which performs the protocol-specific validation and attestation checks.
 
