@@ -44,7 +44,7 @@ import {
 } from "./core/contacts/majik-contact-manager";
 
 import { ClientStateManager } from "./core/client-state-manager";
-import { MajikIdentity } from "@majikah/majik-universal-id";
+
 import {
   MajikKeyClient,
   MajikKeyClientBaseEvents,
@@ -233,29 +233,6 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     const client = new this(config);
     await client.hydrate();
     return client;
-  }
-
-  /**
-   * Resolve the decryption identity for an own account.
-   * Ensures the account is unlocked and has ML-KEM keys.
-   */
-  private async _resolveIdentity(
-    id: string,
-    promptFn?: (id: string) => string | Promise<string>,
-  ): Promise<MajikIdentity> {
-    await this.keyManager.ensureUnlocked(id, promptFn);
-    const key = this.keyManager.get(id);
-    if (!key) throw new Error(`Account not found: ${id}`);
-    if (!key.hasMlKem) {
-      throw new Error(
-        `Account "${id}" has no ML-KEM keys. ` +
-          `Re-import via importAccountFromMnemonicBackup() to upgrade.`,
-      );
-    }
-    return {
-      fingerprint: key.fingerprint,
-      mlKemSecretKey: key.getMlKemSecretKey(),
-    } satisfies MajikIdentity;
   }
 
   // ==========================================================================
@@ -1639,10 +1616,14 @@ export class MajikUniversalIdClient extends MajikKeyClient<
           let result: VerificationResult;
 
           if (publicKeys) {
-            const results = await MajikSignature.v1.verifyFile(file, publicKeys, {
-              mimeType,
-              expectedSignerId,
-            });
+            const results = await MajikSignature.v1.verifyFile(
+              file,
+              publicKeys,
+              {
+                mimeType,
+                expectedSignerId,
+              },
+            );
             result = results[0];
           } else {
             const extracted = await MajikSignatureRecordV1.extractFrom(file, {
@@ -1880,9 +1861,7 @@ export class MajikUniversalIdClient extends MajikKeyClient<
     }
   }
 
-  async verifySLink(
-    slink: MajikSLink,
-  ): Promise<VerificationResultV2> {
+  async verifySLink(slink: MajikSLink): Promise<VerificationResultV2> {
     try {
       const id = this.getActiveAccount()?.id;
       if (!id)
@@ -1950,7 +1929,8 @@ export class MajikUniversalIdClient extends MajikKeyClient<
   }): Promise<MajikSignerPublicKeys | null> {
     if (!options) return null;
 
-    if (options.key) return MajikSignature.v1.publicKeysFromMajikKey(options.key);
+    if (options.key)
+      return MajikSignature.v1.publicKeysFromMajikKey(options.key);
     const contactId = options.contactId;
     const address = options.address ?? options.publicKeyBase64;
     let contact: MajikContact | undefined | null;
