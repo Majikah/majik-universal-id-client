@@ -79,9 +79,14 @@ The additive V2 methods are:
 | `signBatchDetachedV2(files, options?, accountId?)` | Sign a buffered V2 batch into MJKSMAP or sidecars. |
 | `signBatchDetachedStreamV2(files, options?, accountId?)` | Sign one-shot file streams using the bounded-memory V2 batch API. |
 | `verifyFilesFromMjksMapV2(map, files, expectedSigners, options?)` | Verify buffered files against a V2 MJKSMAP. |
+| `verifyFilesFromMjksMapStreamV2(map, files, expectedSigners, options?)` | Verify one-shot streams against a V2 MJKSMAP without buffering entire files. |
+| `summarizeBatchVerificationV2(results)` | Summarize per-file V2 batch verification outcomes. |
 | `verifyFileOrderV2(file, expectedOrder, options?)` | Verify chronological signer order. |
+| `verifyFileDetachedOrderV2(file, envelope, expectedOrder, options?)` | Verify signing order against clean bytes and a detached V2 envelope. |
 | `verifyFileChainV2(file, expectedSigners, options?)` | Verify the embedded revision commitment chain. |
-| `verifyFileRevisionsV2(finalFile, revisions, expectedSigners, options?)` | Verify supplied historical file bytes against revision records. |
+| `verifyDetachedChainV2(file, envelope, expectedSigners, options?)` | Verify a detached V2 revision chain. |
+| `verifyFileRevisionsV2(finalFile, revisions, expectedSigners, options?)` | Verify supplied historical file bytes against embedded revision records. |
+| `verifyFileRevisionsDetachedV2(finalFile, revisions, envelope, expectedSigners, options?)` | Verify archived bytes against a detached revision envelope. |
 | `sealFileV2(file, options?, accountId?)` | Add a V2 integrity seal. |
 | `verifySealV2(file)` | Verify the file's V2 seal metadata and integrity. |
 | `canAnchorV2(file)` | Check whether the file has an anchorable V2 seal. |
