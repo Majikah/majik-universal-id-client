@@ -2,7 +2,7 @@
   "name": "@majikah/majik-universal-id-client",
   "type": "module",
   "description": "TypeScript client SDK for MUID V1/V2 identity lifecycle, Majik Key account and contact management, Signature V1 compatibility, Signature V2 workflows, and SLink V2 verification.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
