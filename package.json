@@ -63,7 +63,7 @@
     "@majikah/majik-key-client": "^1.1.0",
     "@majikah/majik-signature": "^2.3.0",
     "@majikah/majik-slink": "^2.0.1",
-    "@majikah/majik-universal-id": "^2.1.0",
+    "@majikah/majik-universal-id": "^2.2.1",
     "@stablelib/sha256": "^2.0.3",
     "@thezelijah/majik-user": "^1.1.0",
     "fflate": "^0.8.4"
